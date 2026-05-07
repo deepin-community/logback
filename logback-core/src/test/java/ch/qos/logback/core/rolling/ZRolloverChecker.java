@@ -13,13 +13,13 @@
  */
 package ch.qos.logback.core.rolling;
 
+import ch.qos.logback.core.testUtil.CoreTestConstants;
 import ch.qos.logback.core.util.Compare;
-import ch.qos.logback.core.util.CoreTestConstants;
 
 import java.io.IOException;
 import java.util.List;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class ZRolloverChecker implements RolloverChecker {
 

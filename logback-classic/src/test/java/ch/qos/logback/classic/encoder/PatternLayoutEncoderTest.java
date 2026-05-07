@@ -13,21 +13,22 @@
  */
 package ch.qos.logback.classic.encoder;
 
-import static org.junit.Assert.*;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.Charset;
 
 import ch.qos.logback.classic.PatternLayout;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.LoggingEvent;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class PatternLayoutEncoderTest {
 
@@ -37,7 +38,7 @@ public class PatternLayoutEncoderTest {
     Logger logger = context.getLogger(PatternLayoutEncoderTest.class);
     Charset utf8Charset = Charset.forName("UTF-8");
 
-    @Before
+    @BeforeEach
     public void setUp() {
         ple.setPattern("%m");
         ple.setContext(context);
@@ -77,4 +78,10 @@ public class PatternLayoutEncoderTest {
         assertEquals(msg, new String(baos.toByteArray(), utf8Charset));
     }
 
+    @Test
+    public void isStarted() throws IOException {
+        assertTrue(!ple.isStarted());
+        ple.start();
+        assertTrue(ple.isStarted());
+    }
 }

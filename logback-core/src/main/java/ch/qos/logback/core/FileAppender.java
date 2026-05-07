@@ -1,13 +1,13 @@
 /**
  * Logback: the reliable, generic, fast and flexible logging framework.
  * Copyright (C) 1999-2015, QOS.ch. All rights reserved.
- *
+ * <p>
  * This program and the accompanying materials are dual-licensed under
  * either the terms of the Eclipse Public License v1.0 as published by
  * the Eclipse Foundation
- *
- *   or (per the licensee's choosing)
- *
+ * <p>
+ * or (per the licensee's choosing)
+ * <p>
  * under the terms of the GNU Lesser General Public License version 2.1
  * as published by the Free Software Foundation.
  */
@@ -30,10 +30,10 @@ import ch.qos.logback.core.util.FileUtil;
 
 /**
  * FileAppender appends log events to a file.
- * 
+ *
  * For more information about this appender, please refer to the online manual
  * at http://logback.qos.ch/manual/appenders.html#FileAppender
- * 
+ *
  * @author Ceki G&uuml;lc&uuml;
  */
 public class FileAppender<E> extends OutputStreamAppender<E> {
@@ -59,8 +59,8 @@ public class FileAppender<E> extends OutputStreamAppender<E> {
     private FileSize bufferSize = new FileSize(DEFAULT_BUFFER_SIZE);
 
     /**
-     * The <b>File</b> property takes a string value which should be the name of
-     * the file to append to.
+     * The <b>File</b> property takes a string value which should be the name of the
+     * file to append to.
      */
     public void setFile(String file) {
         if (file == null) {
@@ -82,7 +82,7 @@ public class FileAppender<E> extends OutputStreamAppender<E> {
     /**
      * This method is used by derived classes to obtain the raw file property.
      * Regular users should not be calling this method.
-     * 
+     *
      * @return the value of the file property
      */
     final public String rawFileProperty() {
@@ -91,19 +91,18 @@ public class FileAppender<E> extends OutputStreamAppender<E> {
 
     /**
      * Returns the value of the <b>File</b> property.
-     * 
+     *
      * <p>
      * This method may be overridden by derived classes.
-     * 
+     *
      */
     public String getFile() {
         return fileName;
     }
 
     /**
-     * If the value of <b>File</b> is not <code>null</code>, then
-     * {@link #openFile} is called with the values of <b>File</b> and
-     * <b>Append</b> properties.
+     * If the value of <b>File</b> is not <code>null</code>, then {@link #openFile}
+     * is called with the values of <b>File</b> and <b>Append</b> properties.
      */
     public void start() {
         int errors = 0;
@@ -117,18 +116,11 @@ public class FileAppender<E> extends OutputStreamAppender<E> {
                 }
             }
 
-            if (checkForFileCollisionInPreviousFileAppenders()) {
-                addError("Collisions detected with FileAppender/RollingAppender instances defined earlier. Aborting.");
-                addError(MORE_INFO_PREFIX + COLLISION_WITH_EARLIER_APPENDER_URL);
+            try {
+                openFile(getFile());
+            } catch (java.io.IOException e) {
                 errors++;
-            } else {
-                // file should be opened only if collision free
-                try {
-                    openFile(getFile());
-                } catch (java.io.IOException e) {
-                    errors++;
-                    addError("openFile(" + fileName + "," + append + ") call failed.", e);
-                }
+                addError("openFile(" + fileName + "," + append + ") call failed.", e);
             }
         } else {
             errors++;
@@ -141,59 +133,28 @@ public class FileAppender<E> extends OutputStreamAppender<E> {
 
     @Override
     public void stop() {
-        super.stop();
-
-        Map<String, String> map = ContextUtil.getFilenameCollisionMap(context);
-        if (map == null || getName() == null)
+        if (!isStarted())
             return;
 
-        map.remove(getName());
-    }
-
-    protected boolean checkForFileCollisionInPreviousFileAppenders() {
-        boolean collisionsDetected = false;
-        if (fileName == null) {
-            return false;
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, String> map = (Map<String, String>) context.getObject(CoreConstants.FA_FILENAME_COLLISION_MAP);
-        if (map == null) {
-            return collisionsDetected;
-        }
-        for (Entry<String, String> entry : map.entrySet()) {
-            if (fileName.equals(entry.getValue())) {
-                addErrorForCollision("File", entry.getValue(), entry.getKey());
-                collisionsDetected = true;
-            }
-        }
-        if (name != null) {
-            map.put(getName(), fileName);
-        }
-        return collisionsDetected;
-    }
-
-    protected void addErrorForCollision(String optionName, String optionValue, String appenderName) {
-        addError("'" + optionName + "' option has the same value \"" + optionValue + "\" as that given for appender [" + appenderName + "] defined earlier.");
+        super.stop();
     }
 
     /**
      * <p>
      * Sets and <i>opens</i> the file where the log output will go. The specified
      * file must be writable.
-     * 
+     *
      * <p>
-     * If there was already an opened file, then the previous file is closed
-     * first.
-     * 
+     * If there was already an opened file, then the previous file is closed first.
+     *
      * <p>
-     * <b>Do not use this method directly. To configure a FileAppender or one of
-     * its subclasses, set its properties one by one and then call start().</b>
-     * 
-     * @param file_name
-     *          The path to the log file.
+     * <b>Do not use this method directly. To configure a FileAppender or one of its
+     * subclasses, set its properties one by one and then call start().</b>
+     *
+     * @param file_name The path to the log file.
      */
     public void openFile(String file_name) throws IOException {
-        lock.lock();
+        streamWriteLock.lock();
         try {
             File file = new File(file_name);
             boolean result = FileUtil.createMissingParentDirectories(file);
@@ -205,13 +166,13 @@ public class FileAppender<E> extends OutputStreamAppender<E> {
             resilientFos.setContext(context);
             setOutputStream(resilientFos);
         } finally {
-            lock.unlock();
+            streamWriteLock.unlock();
         }
     }
 
     /**
      * @see #setPrudent(boolean)
-     * 
+     *
      * @return true if in prudent mode
      */
     public boolean isPrudent() {
@@ -221,7 +182,7 @@ public class FileAppender<E> extends OutputStreamAppender<E> {
     /**
      * When prudent is set to true, file appenders from multiple JVMs can safely
      * write to the same file.
-     * 
+     *
      * @param prudent
      */
     public void setPrudent(boolean prudent) {
@@ -231,13 +192,35 @@ public class FileAppender<E> extends OutputStreamAppender<E> {
     public void setAppend(boolean append) {
         this.append = append;
     }
-    
+
     public void setBufferSize(FileSize bufferSize) {
-        addInfo("Setting bufferSize to ["+bufferSize.toString()+"]");
+        addInfo("Setting bufferSize to [" + bufferSize.toString() + "]");
         this.bufferSize = bufferSize;
     }
 
-    private void safeWrite(E event) throws IOException {
+    @Override
+    protected void writeOut(E event) throws IOException {
+        if (prudent) {
+            safeWriteOut(event);
+        } else {
+            super.writeOut(event);
+        }
+    }
+
+    private void safeWriteOut(E event) {
+        byte[] byteArray = this.encoder.encode(event);
+        if (byteArray == null || byteArray.length == 0)
+            return;
+
+        streamWriteLock.lock();
+        try {
+            safeWriteBytes(byteArray);
+        } finally {
+            streamWriteLock.unlock();
+        }
+    }
+
+    private void safeWriteBytes(byte[] byteArray) {
         ResilientFileOutputStream resilientFOS = (ResilientFileOutputStream) getOutputStream();
         FileChannel fileChannel = resilientFOS.getChannel();
         if (fileChannel == null) {
@@ -255,14 +238,12 @@ public class FileAppender<E> extends OutputStreamAppender<E> {
             if (size != position) {
                 fileChannel.position(size);
             }
-            super.writeOut(event);
+            writeByteArrayToOutputStreamWithPossibleFlush(byteArray);
         } catch (IOException e) {
             // Mainly to catch FileLockInterruptionExceptions (see LOGBACK-875)
             resilientFOS.postIOFailure(e);
         } finally {
-            if (fileLock != null && fileLock.isValid()) {
-                fileLock.release();
-            }
+            releaseFileLock(fileLock);
 
             // Re-interrupt if we started in an interrupted state (see LOGBACK-875)
             if (interrupted) {
@@ -271,12 +252,13 @@ public class FileAppender<E> extends OutputStreamAppender<E> {
         }
     }
 
-    @Override
-    protected void writeOut(E event) throws IOException {
-        if (prudent) {
-            safeWrite(event);
-        } else {
-            super.writeOut(event);
+    private void releaseFileLock(FileLock fileLock) {
+        if (fileLock != null && fileLock.isValid()) {
+            try {
+                fileLock.release();
+            } catch (IOException e) {
+                addError("failed to release lock", e);
+            }
         }
     }
 }

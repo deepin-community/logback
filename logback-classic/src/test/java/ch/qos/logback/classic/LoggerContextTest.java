@@ -1,39 +1,30 @@
 /**
  * Logback: the reliable, generic, fast and flexible logging framework.
  * Copyright (C) 1999-2015, QOS.ch. All rights reserved.
- *
+ * <p>
  * This program and the accompanying materials are dual-licensed under
  * either the terms of the Eclipse Public License v1.0 as published by
  * the Eclipse Foundation
- *
- *   or (per the licensee's choosing)
- *
+ * <p>
+ * or (per the licensee's choosing)
+ * <p>
  * under the terms of the GNU Lesser General Public License version 2.1
  * as published by the Free Software Foundation.
  */
 package ch.qos.logback.classic;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
-
-import java.util.Map;
-
-import org.junit.Before;
-import org.junit.Test;
-
 import ch.qos.logback.classic.turbo.NOPTurboFilter;
 import ch.qos.logback.core.CoreConstants;
-import ch.qos.logback.core.rolling.helper.FileNamePattern;
 import ch.qos.logback.core.status.StatusManager;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 public class LoggerContextTest {
     LoggerContext lc;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         lc = new LoggerContext();
         lc.setName("x");
@@ -165,7 +156,7 @@ public class LoggerContextTest {
         }
 
         StatusManager sm = lc.getStatusManager();
-        assertTrue("StatusManager has recieved too many messages", sm.getCount() == 1);
+        assertTrue(sm.getCount() == 1, "StatusManager has recieved too many messages");
     }
 
     @Test
@@ -217,7 +208,7 @@ public class LoggerContextTest {
             Logger logger = lc.getLogger(loggerName);
             assertEquals(loggerName, logger.getName());
         }
-        
+
         {
             String loggerName = "toto.x$";
             Logger logger = lc.getLogger(loggerName);
@@ -239,20 +230,6 @@ public class LoggerContextTest {
     public void evaluatorMapPostReset() {
         lc.reset();
         assertNotNull(lc.getObject(CoreConstants.EVALUATOR_MAP));
-    }
-
-    @SuppressWarnings("unchecked")
-    @Test
-    public void collisionMapsPostReset() {
-        lc.reset();
-
-        Map<String, String> fileCollisions = (Map<String, String>) lc.getObject(CoreConstants.FA_FILENAME_COLLISION_MAP);
-        assertNotNull(fileCollisions);
-        assertTrue(fileCollisions.isEmpty());
-
-        Map<String, FileNamePattern> filenamePatternCollisionMap = (Map<String, FileNamePattern>) lc.getObject(CoreConstants.RFA_FILENAME_PATTERN_COLLISION_MAP);
-        assertNotNull(filenamePatternCollisionMap);
-        assertTrue(filenamePatternCollisionMap.isEmpty());
     }
 
     // http://jira.qos.ch/browse/LOGBACK-142

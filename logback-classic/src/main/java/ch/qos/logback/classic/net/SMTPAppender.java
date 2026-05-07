@@ -21,14 +21,18 @@ import ch.qos.logback.core.Layout;
 import ch.qos.logback.core.boolex.EventEvaluator;
 import ch.qos.logback.core.helpers.CyclicBuffer;
 import ch.qos.logback.core.net.SMTPAppenderBase;
+
+import java.util.List;
+import java.util.concurrent.Future;
+
 import org.slf4j.Marker;
 
 /**
  * Send an e-mail when a specific logging event occurs, typically on errors or
  * fatal errors.
  * 
- * For more information about this appender, please refer to the online manual at
- * http://logback.qos.ch/manual/appenders.html#SMTPAppender
+ * For more information about this appender, please refer to the online manual
+ * at http://logback.qos.ch/manual/appenders.html#SMTPAppender
  * 
  * @author Ceki G&uuml;lc&uuml;
  * @author S&eacute;bastien Pennec
@@ -39,13 +43,12 @@ public class SMTPAppender extends SMTPAppenderBase<ILoggingEvent> {
     // value "%logger{20} - %m" is referenced in the docs!
     static final String DEFAULT_SUBJECT_PATTERN = "%logger{20} - %m";
 
-    private int bufferSize = 512;
     private boolean includeCallerData = false;
 
     /**
      * The default constructor will instantiate the appender with a
-     * {@link EventEvaluator} that will trigger on events with level
-     * ERROR or higher.
+     * {@link EventEvaluator} that will trigger on events with level ERROR or
+     * higher.
      */
     public SMTPAppender() {
 
@@ -63,16 +66,15 @@ public class SMTPAppender extends SMTPAppenderBase<ILoggingEvent> {
     }
 
     /**
-     * Use the parameter as the {@link
-     * EventEvaluator} for this SMTPAppender.
+     * Use the parameter as the {@link EventEvaluator} for this SMTPAppender.
      */
     public SMTPAppender(EventEvaluator<ILoggingEvent> eventEvaluator) {
         this.eventEvaluator = eventEvaluator;
     }
 
     /**
-     * Perform SMTPAppender specific appending actions, mainly adding the event to
-     * a cyclic buffer.
+     * Perform SMTPAppender specific appending actions, mainly adding the event to a
+     * cyclic buffer.
      */
     protected void subAppend(CyclicBuffer<ILoggingEvent> cb, ILoggingEvent event) {
         if (includeCallerData) {
@@ -92,11 +94,16 @@ public class SMTPAppender extends SMTPAppenderBase<ILoggingEvent> {
     }
 
     protected boolean eventMarksEndOfLife(ILoggingEvent eventObject) {
-        Marker marker = eventObject.getMarker();
-        if (marker == null)
+        List<Marker> markers = eventObject.getMarkerList();
+        if (markers == null || markers.isEmpty())
             return false;
 
-        return marker.contains(ClassicConstants.FINALIZE_SESSION_MARKER);
+        for (Marker marker : markers) {
+            if (marker.contains(ClassicConstants.FINALIZE_SESSION_MARKER)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -127,5 +134,9 @@ public class SMTPAppender extends SMTPAppenderBase<ILoggingEvent> {
 
     public void setIncludeCallerData(boolean includeCallerData) {
         this.includeCallerData = includeCallerData;
+    }
+
+    Future<?> getAsynchronousSendingFuture() {
+        return asynchronousSendingFuture;
     }
 }

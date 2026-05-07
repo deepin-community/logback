@@ -13,6 +13,8 @@
  */
 package ch.qos.logback.core.contention;
 
+import ch.qos.logback.core.testUtil.RunnableWithCounterAndDone;
+
 /**
  * Useful scaffolding to measure the throughput of certain operations when
  * invoked by multiple threads.
@@ -27,11 +29,11 @@ public class ThreadedThroughputCalculator extends MultiThreadedHarness {
         super(overallDurationInMillis);
     }
 
-    public void printThroughput(String msg) throws InterruptedException {
-        printThroughput(msg, false);
+    public void printThroughput(RunnableWithCounterAndDone[] runnableArray, String msg) throws InterruptedException {
+        printThroughput(runnableArray, msg, false);
     }
 
-    public void printThroughput(String msg, boolean detailed) throws InterruptedException {
+    public void printThroughput( RunnableWithCounterAndDone[] runnableArray, String msg, boolean detailed) throws InterruptedException {
         long sum = 0;
         for (RunnableWithCounterAndDone r : runnableArray) {
             if (detailed) {
@@ -40,6 +42,7 @@ public class ThreadedThroughputCalculator extends MultiThreadedHarness {
             sum += r.getCounter();
         }
 
-        System.out.println(msg + "total of " + sum + " operations, or " + ((sum) / overallDurationInMillis) + " operations per millisecond");
+        System.out.println(msg + "total of " + sum + " operations, or " + ((sum) / overallDurationInMillis)
+                + " operations per millisecond");
     }
 }

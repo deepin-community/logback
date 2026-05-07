@@ -20,10 +20,10 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.List;
 
-import javax.servlet.ServletException;
-import javax.servlet.http.HttpServlet;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import ch.qos.logback.core.CoreConstants;
 import ch.qos.logback.core.helpers.Transform;
@@ -62,7 +62,7 @@ abstract public class ViewStatusMessagesServletBase extends HttpServlet {
         output.append("<input type=\"submit\" name=\"" + SUBMIT + "\" value=\"" + CLEAR + "\">");
         output.append("</form>\r\n");
 
-        if (CLEAR.equalsIgnoreCase(req.getParameter(SUBMIT))) {
+        if ("POST".equals(req.getMethod()) && CLEAR.equalsIgnoreCase(req.getParameter(SUBMIT))) {
             sm.clear();
             sm.add(new InfoStatus("Cleared all status messages", this));
         }
@@ -160,7 +160,7 @@ abstract public class ViewStatusMessagesServletBase extends HttpServlet {
             trClass = "odd";
         }
         buf.append("  <tr class=\"").append(trClass).append("\">\r\n");
-        String dateStr = SDF.format(s.getDate());
+        String dateStr = SDF.format(s.getTimestamp());
         buf.append("    <td class=\"date\">").append(dateStr).append("</td>\r\n");
         buf.append("    <td class=\"level\">").append(statusLevelAsString(s)).append("</td>\r\n");
         buf.append("    <td>").append(abbreviatedOrigin(s)).append("</td>\r\n");

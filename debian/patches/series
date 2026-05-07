@@ -1,5 +1,7 @@
-02-remove-google-ads.patch
-04-privacy-breach.patch
-05-java11-compatibility.patch
-06-jetty-compatibility.patch
-07-gmaven-compatibility.patch
+# Patches disabled for version 1.5.25 upgrade
+# These patches were for version 1.2.3 and may need to be updated
+# 02-remove-google-ads.patch
+# 04-privacy-breach.patch
+# 05-java11-compatibility.patch
+# 06-jetty-compatibility.patch
+# 07-gmaven-compatibility.patch

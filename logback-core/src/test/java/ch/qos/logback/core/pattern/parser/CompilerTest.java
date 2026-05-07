@@ -18,25 +18,27 @@ import ch.qos.logback.core.ContextBase;
 import ch.qos.logback.core.pattern.Converter;
 import ch.qos.logback.core.pattern.Converter123;
 import ch.qos.logback.core.pattern.ConverterHello;
-import ch.qos.logback.core.status.StatusChecker;
-import ch.qos.logback.core.util.StatusPrinter;
-import org.junit.Before;
-import org.junit.Test;
+import ch.qos.logback.core.pattern.DynamicConverter;
+import ch.qos.logback.core.status.testUtil.StatusChecker;
+//import ch.qos.logback.core.util.StatusPrinter;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class CompilerTest {
 
-    Map<String, String> converterMap = new HashMap<String, String>();
+    Map<String, Supplier<DynamicConverter>> converterMap = new HashMap<>();
     Context context = new ContextBase();
 
-    @Before
+    @BeforeEach
     public void setUp() {
-        converterMap.put("OTT", Converter123.class.getName());
-        converterMap.put("hello", ConverterHello.class.getName());
+        converterMap.put("OTT", Converter123::new);
+        converterMap.put("hello", ConverterHello::new);
         converterMap.putAll(Parser.DEFAULT_COMPOSITE_CONVERTER_MAP);
     }
 
@@ -76,6 +78,18 @@ public class CompilerTest {
             Converter<Object> head = p.compile(t, converterMap);
             String result = write(head, new Object());
             assertEquals("abc Hello 123", result);
+        }
+    }
+
+    @Test
+    public void converterStart() throws Exception {
+        {
+            Parser<Object> p = new Parser<Object>("abc %hello");
+            p.setContext(context);
+            Node t = p.parse();
+            Converter<Object> head = p.compile(t, converterMap);
+            String result = write(head, new Object());
+            assertEquals("abc Hello", result);
         }
     }
 
@@ -168,7 +182,7 @@ public class CompilerTest {
             Node t = p.parse();
             Converter<Object> head = p.compile(t, converterMap);
             String result = write(head, new Object());
-            StatusPrinter.print(c);
+            // StatusPrinter.print(c);
             assertEquals("ABC Hello", result);
         }
         {

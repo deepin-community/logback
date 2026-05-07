@@ -40,14 +40,14 @@ public class House {
     List<String> adjectiveList = new ArrayList<String>();
     List<Window> windowList = new ArrayList<Window>();
     List<SwimmingPool> largePoolList = new ArrayList<SwimmingPool>();
+    List<FileSize> fileSizes = new ArrayList();
 
     Orange orange;
-    
+
     public String getCamelCase() {
         return camelCase;
     }
 
-    
     public void setCamelCase(String camelCase) {
         this.camelCase = camelCase;
     }
@@ -110,6 +110,10 @@ public class House {
         windowList.add(w);
     }
 
+    public void addFileSize(FileSize fs) {
+        fileSizes.add(fs);
+    }
+
     public void addAdjective(String s) {
         adjectiveList.add(s);
     }
@@ -153,17 +157,13 @@ public class House {
     public void setCharset(Charset charset) {
         this.charset = charset;
     }
-    
+
     public void setOrange(Orange o) {
         this.orange = o;
     }
 }
 
 class Door {
-    int handle;
-}
-
-class Window {
     int handle;
 }
 

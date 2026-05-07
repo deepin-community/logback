@@ -13,25 +13,33 @@
  */
 package ch.qos.logback.core.rolling;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import ch.qos.logback.core.util.Duration;
+import ch.qos.logback.core.util.FileSize;
+import ch.qos.logback.core.util.FileUtil;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import ch.qos.logback.core.Appender;
 import ch.qos.logback.core.Context;
 import ch.qos.logback.core.ContextBase;
 import ch.qos.logback.core.appender.AbstractAppenderTest;
-import ch.qos.logback.core.encoder.DummyEncoder;
+import ch.qos.logback.core.testUtil.DummyEncoder;
 import ch.qos.logback.core.status.Status;
-import ch.qos.logback.core.status.StatusChecker;
+import ch.qos.logback.core.testUtil.CoreTestConstants;
 import ch.qos.logback.core.testUtil.RandomUtil;
-import ch.qos.logback.core.util.CoreTestConstants;
-import ch.qos.logback.core.util.StatusPrinter;
+import ch.qos.logback.core.status.testUtil.StatusChecker;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.util.Collections;
+import java.util.List;
+//import ch.qos.logback.core.util.StatusPrinter;
 
 public class RollingFileAppenderTest extends AbstractAppenderTest<Object> {
 
@@ -41,19 +49,20 @@ public class RollingFileAppenderTest extends AbstractAppenderTest<Object> {
     TimeBasedRollingPolicy<Object> tbrp = new TimeBasedRollingPolicy<Object>();
     int diff = RandomUtil.getPositiveInt();
     String randomOutputDir = CoreTestConstants.OUTPUT_DIR_PREFIX + diff + "/";
+    DummyEncoder<Object> encoder;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         // noStartTest fails if the context is set in setUp
         // rfa.setContext(context);
-
-        rfa.setEncoder(new DummyEncoder<Object>());
+        encoder = new DummyEncoder<>();
+        rfa.setEncoder(encoder);
         rfa.setName("test");
         tbrp.setContext(context);
         tbrp.setParent(rfa);
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
     }
 
@@ -87,9 +96,9 @@ public class RollingFileAppenderTest extends AbstractAppenderTest<Object> {
 
         rfa.start();
 
-        assertTrue(rfa.isAppend());
-        assertNull(rfa.rawFileProperty());
-        assertTrue(rfa.isStarted());
+        Assertions.assertTrue(rfa.isAppend());
+        Assertions.assertNull(rfa.rawFileProperty());
+        Assertions.assertTrue(rfa.isStarted());
     }
 
     @Test
@@ -105,8 +114,8 @@ public class RollingFileAppenderTest extends AbstractAppenderTest<Object> {
         rfa.start();
 
         StatusChecker checker = new StatusChecker(context);
-        assertFalse(rfa.isStarted());
-        assertEquals(Status.ERROR, checker.getHighestLevel(0));
+        Assertions.assertFalse(rfa.isStarted());
+        Assertions.assertEquals(Status.ERROR, checker.getHighestLevel(0));
     }
 
     @Test
@@ -114,7 +123,7 @@ public class RollingFileAppenderTest extends AbstractAppenderTest<Object> {
         rfa.setContext(context);
         rfa.setRollingPolicy(tbrp);
         rfa.setFile("x");
-        StatusPrinter.print(context);
+        // StatusPrinter.print(context);
         StatusChecker statusChecker = new StatusChecker(context.getStatusManager());
         statusChecker.assertContainsMatch(Status.ERROR, "File property must be set before any triggeringPolicy ");
     }
@@ -131,7 +140,8 @@ public class RollingFileAppenderTest extends AbstractAppenderTest<Object> {
     @Test
     public void testFileNameWithParenthesis() {
         // if ')' is not escaped, the test throws
-        // java.lang.IllegalStateException: FileNamePattern [.../program(x86)/toto-%d.log] does not contain a valid
+        // java.lang.IllegalStateException: FileNamePattern
+        // [.../program(x86)/toto-%d.log] does not contain a valid
         // DateToken
         rfa.setContext(context);
         tbrp.setFileNamePattern(randomOutputDir + "program(x86)/toto-%d.log");
@@ -150,12 +160,12 @@ public class RollingFileAppenderTest extends AbstractAppenderTest<Object> {
         rfa.setRollingPolicy(tbrp);
         rfa.start();
 
-        StatusPrinter.print(context);
-        assertTrue(tbrp.isStarted());
-        assertTrue(rfa.isStarted());
+        //StatusPrinter.print(context);
+        Assertions.assertTrue(tbrp.isStarted());
+        Assertions.assertTrue(rfa.isStarted());
         rfa.stop();
-        assertFalse(rfa.isStarted());
-        assertFalse(tbrp.isStarted());
+        Assertions.assertFalse(rfa.isStarted());
+        Assertions.assertFalse(tbrp.isStarted());
 
     }
 
@@ -178,14 +188,14 @@ public class RollingFileAppenderTest extends AbstractAppenderTest<Object> {
 
         rfa.start();
 
-        StatusPrinter.print(context);
-        assertTrue(fwRollingPolicy.isStarted());
-        assertTrue(sbTriggeringPolicy.isStarted());
-        assertTrue(rfa.isStarted());
+        // StatusPrinter.print(context);
+        Assertions.assertTrue(fwRollingPolicy.isStarted());
+        Assertions.assertTrue(sbTriggeringPolicy.isStarted());
+        Assertions.assertTrue(rfa.isStarted());
         rfa.stop();
-        assertFalse(rfa.isStarted());
-        assertFalse(fwRollingPolicy.isStarted());
-        assertFalse(sbTriggeringPolicy.isStarted());
+        Assertions.assertFalse(rfa.isStarted());
+        Assertions.assertFalse(fwRollingPolicy.isStarted());
+        Assertions.assertFalse(sbTriggeringPolicy.isStarted());
 
     }
 
@@ -204,7 +214,7 @@ public class RollingFileAppenderTest extends AbstractAppenderTest<Object> {
         StatusChecker statusChecker = new StatusChecker(context);
         final String msg = "File property collides with fileNamePattern. Aborting.";
         boolean containsMatch = statusChecker.containsMatch(Status.ERROR, msg);
-        assertTrue("Missing error: " + msg, containsMatch);
+        Assertions.assertTrue(containsMatch, "Missing error: " + msg);
     }
 
     @Test
@@ -220,47 +230,63 @@ public class RollingFileAppenderTest extends AbstractAppenderTest<Object> {
         rfa.start();
 
         StatusChecker checker = new StatusChecker(context);
-        assertFalse(rfa.isStarted());
-        assertEquals(Status.ERROR, checker.getHighestLevel(0));
-        StatusPrinter.print(context);
+        Assertions.assertFalse(rfa.isStarted());
+        Assertions.assertEquals(Status.ERROR, checker.getHighestLevel(0));
+        // StatusPrinter.print(context);
         checker.assertContainsMatch("The date format in FileNamePattern will result");
     }
 
     @Test
-    public void collidingFileNamePattern() {
-        String filenamePattern = CoreTestConstants.OUTPUT_DIR_PREFIX + diff + "-collision-%d.log.zip";
+    @DisplayName("Checks header and footer are written when the files are rolled")
+    public void testHeaderFooterWritten() throws IOException, InterruptedException {
 
-        RollingFileAppender<Object> appender0 = new RollingFileAppender<Object>();
-        appender0.setName("FA0");
-        appender0.setContext(context);
-        appender0.setEncoder(new DummyEncoder<Object>());
-        TimeBasedRollingPolicy<Object> tbrp0 = new TimeBasedRollingPolicy<Object>();
-        tbrp0.setContext(context);
-        tbrp0.setFileNamePattern(filenamePattern);
-        tbrp0.setParent(appender0);
-        tbrp0.start();
-        appender0.setRollingPolicy(tbrp0);
-        appender0.start();
-        assertTrue(appender0.isStarted());
+        String folderPrefix = CoreTestConstants.OUTPUT_DIR_PREFIX+diff+"/";
+        String namePrefix = folderPrefix+"header-";
+        File folderFile = new File(folderPrefix);
+        FileUtil.createMissingParentDirectories(folderFile);
 
-        RollingFileAppender<Object> appender1 = new RollingFileAppender<Object>();
-        appender1.setName("FA1");
-        appender1.setFile("X");
-        appender1.setContext(context);
-        appender1.setEncoder(new DummyEncoder<Object>());
-        TimeBasedRollingPolicy<Object> tbrp1 = new TimeBasedRollingPolicy<Object>();
-        tbrp1.setContext(context);
-        tbrp1.setFileNamePattern(filenamePattern);
-        tbrp1.setParent(appender1);
-        tbrp1.start();
-        appender1.setRollingPolicy(tbrp1);
-        appender1.start();
 
-        // StatusPrinter.print(context);
+        encoder.setFileHeader("HEADER");
+        encoder.setFileFooter("FOOTER");
+        rfa.setContext(context);
+        FixedWindowRollingPolicy fixedWindowRollingPolicy = new FixedWindowRollingPolicy();
+        fixedWindowRollingPolicy.setContext(context);
+        fixedWindowRollingPolicy.setParent(rfa);
+        fixedWindowRollingPolicy.setMaxIndex(3);
+        String fileNamePattern = namePrefix + "%i.log";
+        fixedWindowRollingPolicy.setFileNamePattern(fileNamePattern);
+        rfa.setRollingPolicy(fixedWindowRollingPolicy);
+        rfa.setFile(namePrefix+"0.log");
+        fixedWindowRollingPolicy.start();
+        rfa.setImmediateFlush(true);
+        SizeBasedTriggeringPolicy<Object> sbtp = new SizeBasedTriggeringPolicy<>();
+        sbtp.setMaxFileSize(new FileSize(10));
+        sbtp.setCheckIncrement(Duration.buildByMilliseconds(10));
 
-        assertFalse(appender1.isStarted());
-        StatusChecker checker = new StatusChecker(context);
-        checker.assertContainsMatch(Status.ERROR, "'FileNamePattern' option has the same value");
+        rfa.setTriggeringPolicy(sbtp);
+        rfa.getTriggeringPolicy().start();
+        rfa.start();
+
+        for (int i = 0; i < 100; i++) {
+            rfa.doAppend("data" + i);
+            File file = new File(namePrefix + fixedWindowRollingPolicy.getMaxIndex() + ".log");
+            if (file.exists()) {
+                break;
+            }
+            Thread.sleep(5);
+        }
+        rfa.stop();
+
+        for (int i = 0; i < fixedWindowRollingPolicy.getMaxIndex(); i++) {
+            File file = new File(namePrefix + i + ".log");
+            Assertions.assertTrue(file.exists());
+            List<String> lines = Files.readAllLines(file.toPath());
+            Assertions.assertTrue(lines.size() > 2, "At least 2 lines per file are expected in " + file);
+            Assertions.assertEquals("HEADER", lines.get(0));
+            Assertions.assertEquals("FOOTER", lines.get(lines.size() - 1));
+            Assertions.assertEquals(1, Collections.frequency(lines, "HEADER"));
+            Assertions.assertEquals(1, Collections.frequency(lines, "FOOTER"));
+        }
     }
-    
+
 }

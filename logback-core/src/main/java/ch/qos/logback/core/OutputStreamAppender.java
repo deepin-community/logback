@@ -21,6 +21,7 @@ import java.util.concurrent.locks.ReentrantLock;
 
 import ch.qos.logback.core.encoder.Encoder;
 import ch.qos.logback.core.encoder.LayoutWrappingEncoder;
+import ch.qos.logback.core.rolling.LengthCounter;
 import ch.qos.logback.core.spi.DeferredProcessingAware;
 import ch.qos.logback.core.status.ErrorStatus;
 
@@ -36,15 +37,15 @@ import ch.qos.logback.core.status.ErrorStatus;
 public class OutputStreamAppender<E> extends UnsynchronizedAppenderBase<E> {
 
     /**
-     * It is the encoder which is ultimately responsible for writing the event to
-     * an {@link OutputStream}.
+     * It is the encoder which is ultimately responsible for writing the event to an
+     * {@link OutputStream}.
      */
     protected Encoder<E> encoder;
 
     /**
      * All synchronization in this class is done via the lock object.
      */
-    protected final ReentrantLock lock = new ReentrantLock(false);
+    protected final ReentrantLock streamWriteLock = new ReentrantLock(false);
 
     /**
      * This is the {@link OutputStream outputStream} where output will be written.
@@ -54,10 +55,10 @@ public class OutputStreamAppender<E> extends UnsynchronizedAppenderBase<E> {
     boolean immediateFlush = true;
 
     /**
-    * The underlying output stream used by this appender.
-    * 
-    * @return
-    */
+     * The underlying output stream used by this appender.
+     * 
+     * @return
+     */
     public OutputStream getOutputStream() {
         return outputStream;
     }
@@ -77,9 +78,17 @@ public class OutputStreamAppender<E> extends UnsynchronizedAppenderBase<E> {
             addStatus(new ErrorStatus("No output stream set for the appender named \"" + name + "\".", this));
             errors++;
         }
+
+        if (encoder == null) {
+            addWarn("Encoder has not been set. Cannot invoke its init method.");
+            errors++;
+        }
+
+
         // only error free appenders should be activated
         if (errors == 0) {
             super.start();
+            encoderInit();
         }
     }
 
@@ -103,19 +112,21 @@ public class OutputStreamAppender<E> extends UnsynchronizedAppenderBase<E> {
     }
 
     /**
-     * Stop this appender instance. The underlying stream or writer is also
-     * closed.
+     * Stop this appender instance. The underlying stream or writer is also closed.
      * 
      * <p>
      * Stopped appenders cannot be reused.
      */
     public void stop() {
-        lock.lock();
+        if(!isStarted())
+            return;
+
+        streamWriteLock.lock();
         try {
             closeOutputStream();
             super.stop();
         } finally {
-            lock.unlock();
+            streamWriteLock.unlock();
         }
     }
 
@@ -125,7 +136,7 @@ public class OutputStreamAppender<E> extends UnsynchronizedAppenderBase<E> {
     protected void closeOutputStream() {
         if (this.outputStream != null) {
             try {
-                // before closing we have to output out layout's footer
+                // before closing we have to output out encooder's footer
                 encoderClose();
                 this.outputStream.close();
                 this.outputStream = null;
@@ -154,23 +165,24 @@ public class OutputStreamAppender<E> extends UnsynchronizedAppenderBase<E> {
      * <code>OutputStream</code> will be closed when the appender instance is
      * closed.
      * 
-     * @param outputStream
-     *          An already opened OutputStream.
+     * @param outputStream An already opened OutputStream.
      */
     public void setOutputStream(OutputStream outputStream) {
-        lock.lock();
+        streamWriteLock.lock();
         try {
             // close any previously opened output stream
             closeOutputStream();
             this.outputStream = outputStream;
-            if (encoder == null) {
-                addWarn("Encoder has not been set. Cannot invoke its init method.");
-                return;
-            }
 
-            encoderInit();
+            // the first call to setOutputStream() is made on a non started appender
+            // However, in subsequent calls to setOutputStream() the appender will be in
+            // started state. In subsequent calls, in particular when opening a file after rollover,
+            // we have to output the header hence the call to encoderInit().
+            if(isStarted()) {
+                encoderInit();
+            }
         } finally {
-            lock.unlock();
+            streamWriteLock.unlock();
         }
     }
 
@@ -181,27 +193,47 @@ public class OutputStreamAppender<E> extends UnsynchronizedAppenderBase<E> {
                 writeBytes(header);
             } catch (IOException ioe) {
                 this.started = false;
-                addStatus(new ErrorStatus("Failed to initialize encoder for appender named [" + name + "].", this, ioe));
+                addStatus(
+                        new ErrorStatus("Failed to initialize encoder for appender named [" + name + "].", this, ioe));
             }
         }
     }
+
     protected void writeOut(E event) throws IOException {
         byte[] byteArray = this.encoder.encode(event);
         writeBytes(byteArray);
     }
 
     private void writeBytes(byte[] byteArray) throws IOException {
-        if(byteArray == null || byteArray.length == 0)
+        if (byteArray == null || byteArray.length == 0)
             return;
-        
-        lock.lock();
+
+        streamWriteLock.lock();
+
         try {
-            this.outputStream.write(byteArray);
-            if (immediateFlush) {
-                this.outputStream.flush();
+            // guard against appender having been stop() in parallel
+            // note that the encoding step is performed outside the protection of the streamWriteLock
+            if(isStarted()) {
+                writeByteArrayToOutputStreamWithPossibleFlush(byteArray);
+                updateByteCount(byteArray);
             }
         } finally {
-            lock.unlock();
+            streamWriteLock.unlock();
+        }
+    }
+
+    protected void updateByteCount(byte[] byteArray) {
+    }
+
+    /**
+     * A simple method to write to an outputStream and flush the stream if immediateFlush is set to true.
+     *
+     * @since 1.3.9/1.4.9
+     */
+    protected final void writeByteArrayToOutputStreamWithPossibleFlush(byte[] byteArray) throws IOException {
+        this.outputStream.write(byteArray);
+        if (immediateFlush) {
+            this.outputStream.flush();
         }
     }
 
@@ -222,13 +254,7 @@ public class OutputStreamAppender<E> extends UnsynchronizedAppenderBase<E> {
             if (event instanceof DeferredProcessingAware) {
                 ((DeferredProcessingAware) event).prepareForDeferredProcessing();
             }
-            // the synchronization prevents the OutputStream from being closed while we
-            // are writing. It also prevents multiple threads from entering the same
-            // converter. Converters assume that they are in a synchronized block.
-            // lock.lock();
-
-            byte[] byteArray = this.encoder.encode(event);
-            writeBytes(byteArray);
+            writeOut(event);
 
         } catch (IOException ioe) {
             // as soon as an exception occurs, move to non-started state

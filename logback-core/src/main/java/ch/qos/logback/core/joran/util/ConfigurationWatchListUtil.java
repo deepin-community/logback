@@ -24,30 +24,43 @@ import ch.qos.logback.core.status.WarnStatus;
 import java.net.URL;
 
 /**
+ * A thin layer on top of {@link ConfigurationWatchList}.
+ *
  * @author Ceki G&uuml;lc&uuml;
  */
 public class ConfigurationWatchListUtil {
 
-    final static ConfigurationWatchListUtil origin = new ConfigurationWatchListUtil();
+    final static ConfigurationWatchListUtil ORIGIN = new ConfigurationWatchListUtil();
 
     private ConfigurationWatchListUtil() {
     }
 
-    
     public static void registerConfigurationWatchList(Context context, ConfigurationWatchList cwl) {
         context.putObject(CoreConstants.CONFIGURATION_WATCH_LIST, cwl);
     }
+
     public static void setMainWatchURL(Context context, URL url) {
         ConfigurationWatchList cwl = getConfigurationWatchList(context);
         if (cwl == null) {
-            cwl = new ConfigurationWatchList();
-            cwl.setContext(context);
-            context.putObject(CoreConstants.CONFIGURATION_WATCH_LIST, cwl);
+            cwl = registerNewConfigurationWatchListWithContext(context);
         } else {
             cwl.clear();
         }
-        //setConfigurationWatchListResetFlag(context, true);
+        // setConfigurationWatchListResetFlag(context, true);
         cwl.setMainURL(url);
+    }
+
+    /**
+     * Returns true if there are watchable files, false otherwise.
+     * @return true if there are watchable files,  false otherwise.
+     * @since 1.5.8
+     */
+    public static boolean watchPredicateFulfilled(Context context) {
+        ConfigurationWatchList cwl = getConfigurationWatchList(context);
+        if (cwl == null) {
+            return false;
+        }
+        return cwl.watchPredicateFulfilled();
     }
 
     public static URL getMainWatchURL(Context context) {
@@ -60,27 +73,36 @@ public class ConfigurationWatchListUtil {
     }
 
     public static void addToWatchList(Context context, URL url) {
+        addToWatchList(context, url, false);
+    }
+
+    public static void addToWatchList(Context context, URL url, boolean createCWL) {
         ConfigurationWatchList cwl = getConfigurationWatchList(context);
-        if (cwl == null) {
-            addWarn(context, "Null ConfigurationWatchList. Cannot add " + url);
-        } else {
-            addInfo(context, "Adding [" + url + "] to configuration watch list.");
+        if(cwl == null) {
+            if(createCWL && ConfigurationWatchList.isWatchableProtocol(url)) {
+                cwl = registerNewConfigurationWatchListWithContext(context);
+            } else {
+                addWarn(context, "Null ConfigurationWatchList. Cannot add " + url);
+                return;
+            }
+        }
+
+        String protocol = url.getProtocol();
+        if(cwl.isWatchableProtocol(protocol)) {
+            addInfo(context, "Will add [" + url + "] to configuration watch list.");
             cwl.addToWatchList(url);
+        } else {
+            addInfo(context, "Will not add configuration file ["+url + "] to watch list, because '"+protocol+"' protocol is not watchable.");
+            addInfo(context, "Only the protocols 'file', 'http' and 'https' are watchable.");
         }
     }
 
-//    public static boolean wasConfigurationWatchListReset(Context context) {
-//        Object o = context.getObject(CoreConstants.CONFIGURATION_WATCH_LIST_RESET);
-//        if (o == null)
-//            return false;
-//        else {
-//            return ((Boolean) o).booleanValue();
-//        }
-//    }
-
-//    public static void setConfigurationWatchListResetFlag(Context context, boolean val) {
-//        context.putObject(CoreConstants.CONFIGURATION_WATCH_LIST_RESET, new Boolean(val));
-//    }
+    private static ConfigurationWatchList registerNewConfigurationWatchListWithContext(Context context) {
+        ConfigurationWatchList cwl = new ConfigurationWatchList();
+        cwl.setContext(context);
+        context.putObject(CoreConstants.CONFIGURATION_WATCH_LIST, cwl);
+        return cwl;
+    }
 
     public static ConfigurationWatchList getConfigurationWatchList(Context context) {
         return (ConfigurationWatchList) context.getObject(CoreConstants.CONFIGURATION_WATCH_LIST);
@@ -98,10 +120,10 @@ public class ConfigurationWatchListUtil {
     }
 
     static void addInfo(Context context, String msg) {
-        addStatus(context, new InfoStatus(msg, origin));
+       addStatus(context, new InfoStatus(msg, ORIGIN));
     }
 
-    static void addWarn(Context context, String msg) {
-        addStatus(context, new WarnStatus(msg, origin));
+     static void addWarn(Context context, String msg) {
+        addStatus(context, new WarnStatus(msg, ORIGIN));
     }
 }

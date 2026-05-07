@@ -13,13 +13,15 @@
  */
 package ch.qos.logback.classic;
 
+import org.slf4j.event.EventConstants;
 import org.slf4j.spi.LocationAwareLogger;
 
 /**
- * Defines the set of levels recognized by logback-classic, that is {@link #OFF},
- * {@link #ERROR}, {@link #WARN}, {@link #INFO}, {@link #DEBUG},
- * {@link #TRACE} and {@link #ALL}. <p/> The <code>Level</code> class is
- * final and cannot be sub-classed.
+ * Defines the set of levels recognized by logback-classic, that is
+ * {@link #OFF}, {@link #ERROR}, {@link #WARN}, {@link #INFO}, {@link #DEBUG},
+ * {@link #TRACE} and {@link #ALL}.
+ * <p/>
+ * The <code>Level</code> class is final and cannot be sub-classed.
  * </p>
  */
 public final class Level implements java.io.Serializable {
@@ -43,13 +45,17 @@ public final class Level implements java.io.Serializable {
     public static final Integer ALL_INTEGER = ALL_INT;
 
     /**
-     * The <code>OFF</code> is used to turn off logging.
+     * The <code>OFF</code> is used to turn off logging. It is intended to be used
+     * for logging system configuration.
+     *
+     * Warning: it should never be passed as an argument to logger methods
+     * in a regular log statement.
      */
     public static final Level OFF = new Level(OFF_INT, "OFF");
 
     /**
-     * The <code>ERROR</code> level designates error events which may or not
-     * be fatal to the application.
+     * The <code>ERROR</code> level designates error events which may or not be
+     * fatal to the application.
      */
     public static final Level ERROR = new Level(ERROR_INT, "ERROR");
 
@@ -59,8 +65,8 @@ public final class Level implements java.io.Serializable {
     public static final Level WARN = new Level(WARN_INT, "WARN");
 
     /**
-     * The <code>INFO</code> level designates informational messages
-     * highlighting overall progress of the application.
+     * The <code>INFO</code> level designates informational messages highlighting
+     * overall progress of the application.
      */
     public static final Level INFO = new Level(INFO_INT, "INFO");
 
@@ -77,7 +83,18 @@ public final class Level implements java.io.Serializable {
     public static final Level TRACE = new Level(TRACE_INT, "TRACE");
 
     /**
-     * The <code>ALL</code> is used to turn on all logging.
+     * <p>The <code>ALL</code> is used to turn on all logging. The <code>ALL</code> level is vestigial from
+     * log4j 1.x.
+     * </p>
+     *
+     * <p>In logback, where the Level class is final, logging can be turned on for all levels by setting
+     * a logger's level to <code>TRACE</code>.
+     * </p>
+     *
+     * <p>Thus, the <code>ALL</code> level is marked as deprecated.
+     * </p>
+     *
+     * @deprecated with no replacement
      */
     public static final Level ALL = new Level(ALL_INT, "ALL");
 
@@ -104,6 +121,11 @@ public final class Level implements java.io.Serializable {
      */
     public int toInt() {
         return levelInt;
+    }
+
+    static public Level convertAnSLF4JLevel(org.slf4j.event.Level slf4jLevel) {
+        final int levelInt = slf4jLevel.toInt();
+        return fromLocationAwareLoggerInteger(levelInt);
     }
 
     /**
@@ -133,8 +155,8 @@ public final class Level implements java.io.Serializable {
     }
 
     /**
-     * Returns <code>true</code> if this Level has a higher or equal Level than
-     * the Level passed as argument, <code>false</code> otherwise.
+     * Returns <code>true</code> if this Level has a higher or equal Level than the
+     * Level passed as argument, <code>false</code> otherwise.
      */
     public boolean isGreaterOrEqual(Level r) {
         return levelInt >= r.levelInt;
@@ -195,37 +217,40 @@ public final class Level implements java.io.Serializable {
      * Convert the string passed as argument to a Level. If the conversion fails,
      * then this method returns the value of <code>defaultLevel</code>.
      */
-    public static Level toLevel(String sArg, Level defaultLevel) {
+    public static Level toLevel(final String sArg, Level defaultLevel) {
         if (sArg == null) {
             return defaultLevel;
         }
 
-        if (sArg.equalsIgnoreCase("ALL")) {
+        // see LOGBACK-1288
+        final String in = sArg.trim();
+
+        if (in.equalsIgnoreCase("ALL")) {
             return Level.ALL;
         }
-        if (sArg.equalsIgnoreCase("TRACE")) {
+        if (in.equalsIgnoreCase("TRACE")) {
             return Level.TRACE;
         }
-        if (sArg.equalsIgnoreCase("DEBUG")) {
+        if (in.equalsIgnoreCase("DEBUG")) {
             return Level.DEBUG;
         }
-        if (sArg.equalsIgnoreCase("INFO")) {
+        if (in.equalsIgnoreCase("INFO")) {
             return Level.INFO;
         }
-        if (sArg.equalsIgnoreCase("WARN")) {
+        if (in.equalsIgnoreCase("WARN")) {
             return Level.WARN;
         }
-        if (sArg.equalsIgnoreCase("ERROR")) {
+        if (in.equalsIgnoreCase("ERROR")) {
             return Level.ERROR;
         }
-        if (sArg.equalsIgnoreCase("OFF")) {
+        if (in.equalsIgnoreCase("OFF")) {
             return Level.OFF;
         }
         return defaultLevel;
     }
 
     /**
-     * Return the flyweight instance of the level received through serizalization,
+     * Return the flyweight instance of the level received through serialization,
      * i.e. 'this'.
      *
      * @return The appropriate flyweight instance
@@ -238,26 +263,27 @@ public final class Level implements java.io.Serializable {
      * Convert one of the integer values defined in {@link LocationAwareLogger}
      * interface to an instance of this class, i.e. a Level.
      *
-     * @param levelInt An integer value representing a level as defined in LocationAwareLogger
+     * @param levelInt An integer value representing a level as defined in
+     *                 LocationAwareLogger
      * @return an instance of this class, i.e. a Level.
      * @since 1.0.1
      */
     public static Level fromLocationAwareLoggerInteger(int levelInt) {
         Level level;
         switch (levelInt) {
-        case LocationAwareLogger.TRACE_INT:
+        case EventConstants.TRACE_INT:
             level = TRACE;
             break;
-        case LocationAwareLogger.DEBUG_INT:
+        case EventConstants.DEBUG_INT:
             level = DEBUG;
             break;
-        case LocationAwareLogger.INFO_INT:
+        case EventConstants.INFO_INT:
             level = INFO;
             break;
-        case LocationAwareLogger.WARN_INT:
+        case EventConstants.WARN_INT:
             level = WARN;
             break;
-        case LocationAwareLogger.ERROR_INT:
+        case EventConstants.ERROR_INT:
             level = ERROR;
             break;
         default:
@@ -267,11 +293,12 @@ public final class Level implements java.io.Serializable {
     }
 
     /**
-     * Convert this level instance to an integer  value defined in the
+     * Convert this level instance to an integer value defined in the
      * {@link LocationAwareLogger} interface.
      *
      * @param level The level to convert to LocationAwareLogger integer
-     * @return int An integer corresponding to this level as defined in LocationAwareLogger
+     * @return int An integer corresponding to this level as defined in
+     *         LocationAwareLogger
      * @since 1.0.1
      */
     public static int toLocationAwareLoggerInteger(Level level) {
@@ -279,15 +306,15 @@ public final class Level implements java.io.Serializable {
             throw new IllegalArgumentException("null level parameter is not admitted");
         switch (level.toInt()) {
         case Level.TRACE_INT:
-            return LocationAwareLogger.TRACE_INT;
+            return EventConstants.TRACE_INT;
         case Level.DEBUG_INT:
-            return LocationAwareLogger.DEBUG_INT;
+            return EventConstants.DEBUG_INT;
         case Level.INFO_INT:
-            return LocationAwareLogger.INFO_INT;
+            return EventConstants.INFO_INT;
         case Level.WARN_INT:
-            return LocationAwareLogger.WARN_INT;
+            return EventConstants.WARN_INT;
         case Level.ERROR_INT:
-            return LocationAwareLogger.ERROR_INT;
+            return EventConstants.ERROR_INT;
         default:
             throw new IllegalArgumentException(level + " not a valid level value");
         }

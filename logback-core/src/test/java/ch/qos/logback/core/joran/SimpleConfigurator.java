@@ -14,43 +14,36 @@
 package ch.qos.logback.core.joran;
 
 import java.util.HashMap;
+import java.util.function.Supplier;
 
 import ch.qos.logback.core.joran.action.Action;
-import ch.qos.logback.core.joran.action.NestedBasicPropertyIA;
-import ch.qos.logback.core.joran.action.NestedComplexPropertyIA;
+import ch.qos.logback.core.joran.action.ImplicitModelAction;
 import ch.qos.logback.core.joran.spi.ElementSelector;
-import ch.qos.logback.core.joran.spi.Interpreter;
 import ch.qos.logback.core.joran.spi.RuleStore;
+import ch.qos.logback.core.joran.spi.SaxEventInterpreter;
 
-public class SimpleConfigurator extends GenericConfigurator {
+public class SimpleConfigurator extends GenericXMLConfigurator {
 
-    HashMap<ElementSelector, Action> rulesMap;
+    HashMap<ElementSelector, Supplier<Action>> rulesMap;
 
-    public SimpleConfigurator(HashMap<ElementSelector, Action> rules) {
+    public SimpleConfigurator(HashMap<ElementSelector, Supplier<Action>> rules) {
         this.rulesMap = rules;
     }
 
     @Override
-    protected void addImplicitRules(Interpreter interpreter) {
-        NestedComplexPropertyIA nestedIA = new NestedComplexPropertyIA(getBeanDescriptionCache());
-        nestedIA.setContext(context);
-        interpreter.addImplicitAction(nestedIA);
-
-        NestedBasicPropertyIA nestedSimpleIA = new NestedBasicPropertyIA(getBeanDescriptionCache());
-        nestedSimpleIA.setContext(context);
-        interpreter.addImplicitAction(nestedSimpleIA);
+    protected void setImplicitRuleSupplier(SaxEventInterpreter interpreter) {
+        interpreter.setImplicitActionSupplier(() -> new ImplicitModelAction());
     }
 
-    public Interpreter getInterpreter() {
-        return interpreter;
+    public SaxEventInterpreter getInterpreter() {
+        return saxEventInterpreter;
     }
 
     @Override
-    protected void addInstanceRules(RuleStore rs) {
+    protected void addElementSelectorAndActionAssociations(RuleStore rs) {
         for (ElementSelector elementSelector : rulesMap.keySet()) {
-            Action action = rulesMap.get(elementSelector);
-            rs.addRule(elementSelector, action);
+            Supplier<Action> actionSupplier = rulesMap.get(elementSelector);
+            rs.addRule(elementSelector, actionSupplier);
         }
     }
-
 }

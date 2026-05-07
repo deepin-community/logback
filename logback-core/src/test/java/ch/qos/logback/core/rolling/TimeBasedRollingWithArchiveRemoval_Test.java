@@ -1,24 +1,29 @@
 /**
  * Logback: the reliable, generic, fast and flexible logging framework.
  * Copyright (C) 1999-2015, QOS.ch. All rights reserved.
- *
+ * <p>
  * This program and the accompanying materials are dual-licensed under
  * either the terms of the Eclipse Public License v1.0 as published by
  * the Eclipse Foundation
- *
- *   or (per the licensee's choosing)
- *
+ * <p>
+ * or (per the licensee's choosing)
+ * <p>
  * under the terms of the GNU Lesser General Public License version 2.1
  * as published by the Free Software Foundation.
  */
 package ch.qos.logback.core.rolling;
 
 import static ch.qos.logback.core.CoreConstants.DAILY_DATE_PATTERN;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-
+import static ch.qos.logback.core.CoreConstants.STRICT_ISO8601_PATTERN;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.File;
 import java.io.FileFilter;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
@@ -27,25 +32,30 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
+
+import java.util.concurrent.atomic.LongAdder;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.time.temporal.ChronoUnit;
 
-import org.joda.time.DateTimeZone;
-import org.joda.time.Days;
-import org.joda.time.LocalDate;
-import org.junit.Before;
-import org.junit.Ignore;
-import org.junit.Test;
+import ch.qos.logback.core.rolling.testUtil.ParentScaffoldingForRollingTests;
+import ch.qos.logback.core.status.OnConsoleStatusListener;
+import ch.qos.logback.core.util.StatusPrinter;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.ParameterizedTest;
 
 import ch.qos.logback.core.CoreConstants;
 import ch.qos.logback.core.pattern.SpacePadder;
 import ch.qos.logback.core.rolling.helper.RollingCalendar;
-import ch.qos.logback.core.status.StatusChecker;
+import ch.qos.logback.core.status.testUtil.StatusChecker;
 import ch.qos.logback.core.util.FileSize;
 import ch.qos.logback.core.util.FixedRateInvocationGate;
-import ch.qos.logback.core.util.StatusPrinter;
 
-public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRollingTests {
+public class TimeBasedRollingWithArchiveRemoval_Test extends ParentScaffoldingForRollingTests {
     String MONTHLY_DATE_PATTERN = "yyyy-MM";
     String MONTHLY_CRONOLOG_DATE_PATTERN = "yyyy/MM";
     final String DAILY_CRONOLOG_DATE_PATTERN = "yyyy/MM/dd";
@@ -53,7 +63,11 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
     RollingFileAppender<Object> rfa = new RollingFileAppender<Object>();
     TimeBasedRollingPolicy<Object> tbrp = new TimeBasedRollingPolicy<Object>();
 
-    // by default tbfnatp is an instance of DefaultTimeBasedFileNamingAndTriggeringPolicy
+    DateTimeFormatter STRICT_DATE_PARSER = DateTimeFormatter.ofPattern(STRICT_ISO8601_PATTERN);
+
+
+       // by default tbfnatp is an instance of
+    // DefaultTimeBasedFileNamingAndTriggeringPolicy
     TimeBasedFileNamingAndTriggeringPolicy<Object> tbfnatp = new DefaultTimeBasedFileNamingAndTriggeringPolicy<Object>();
 
     StatusChecker checker = new StatusChecker(context);
@@ -63,6 +77,8 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
     static long MILLIS_IN_DAY = 24 * MILLIS_IN_HOUR;
     static long MILLIS_IN_MONTH = (long) ((365.242199 / 12) * MILLIS_IN_DAY);
     static int MONTHS_IN_YEAR = 12;
+
+    public static final String DAILY_HOUR_PATTERN = "yyyy-MM-dd-HH";
 
     // Wed Mar 23 23:07:05 CET 2016
     static final long WED_2016_03_23_T_230705_CET = 1458770825333L;
@@ -74,7 +90,7 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
     ConfigParameters cp; // initialized in setup
     FixedRateInvocationGate fixedRateInvocationGate = new FixedRateInvocationGate(ticksPerPeriod / 2);
 
-    @Before
+    @BeforeEach
     public void setUp() {
         super.setUp();
         this.cp = new ConfigParameters(currentTime);
@@ -94,9 +110,9 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
         }
     }
 
-    // test that the number of files at the end of the test is same as the expected number taking into account end dates
-    // near the beginning of a new year. This test has been run in a loop with start date varying over a two years
-    // with success.
+    // test that the number of files at the end of the test is same as the expected
+    // number taking into account end dates near the beginning of a new year.
+    // This test has been run in a loop with start date varying over two years with success.
     @Test
     public void monthlyRolloverOverManyPeriods() {
         this.slashCount = computeSlashCount(MONTHLY_CRONOLOG_DATE_PATTERN);
@@ -104,7 +120,8 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
         int simulatedNumberOfPeriods = 30;
         String fileNamePattern = randomOutputDir + "/%d{" + MONTHLY_CRONOLOG_DATE_PATTERN + "}/clean.txt.zip";
 
-        cp.maxHistory(maxHistory).fileNamePattern(fileNamePattern).simulatedNumberOfPeriods(simulatedNumberOfPeriods).periodDurationInMillis(MILLIS_IN_MONTH);
+        cp.maxHistory(maxHistory).fileNamePattern(fileNamePattern).simulatedNumberOfPeriods(simulatedNumberOfPeriods)
+                .periodDurationInMillis(MILLIS_IN_MONTH);
 
         long startTime = currentTime;
         long endTime = logOverMultiplePeriods(cp);
@@ -129,19 +146,18 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
     long generateDailyRolloverAndCheckFileCount(ConfigParameters cp) {
         long millisAtEnd = generateDailyRollover(cp);
         int periodBarriersCrossed = computeCrossedDayBarriers(currentTime, millisAtEnd);
-        System.out.println("**** periodBarriersCrossed=" + periodBarriersCrossed);
-        checkFileCount(expectedCountWithoutFoldersWithInactivity(cp.maxHistory, periodBarriersCrossed, cp.startInactivity + cp.numInactivityPeriods));
+        // StatusPrinter.print(context);
+        checkFileCount(expectedCountWithoutFoldersWithInactivity(cp.maxHistory, periodBarriersCrossed,
+                cp.startInactivity + cp.numInactivityPeriods));
         return millisAtEnd;
     }
 
     @Test
     public void checkCrossedPeriodsWithDSTBarrier() {
         long SAT_2016_03_26_T_230705_CET = WED_2016_03_23_T_230705_CET + 3 * CoreConstants.MILLIS_IN_ONE_DAY;
-        System.out.println("SAT_2016_03_26_T_230705_CET " + new Date(SAT_2016_03_26_T_230705_CET));
         long MON_2016_03_28_T_000705_CET = SAT_2016_03_26_T_230705_CET + CoreConstants.MILLIS_IN_ONE_DAY;
-        System.out.println("MON_2016_03_28_T_000705_CET " + new Date(MON_2016_03_28_T_000705_CET));
 
-        int result = computeCrossedDayBarriers(SAT_2016_03_26_T_230705_CET, MON_2016_03_28_T_000705_CET, "CET");
+        long result = computeCrossedDayBarriers(SAT_2016_03_26_T_230705_CET, MON_2016_03_28_T_000705_CET, "CET");
         assertEquals(2, result);
     }
 
@@ -150,14 +166,24 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
     }
 
     private int computeCrossedDayBarriers(long currentTime, long millisAtEnd, String timeZoneID) {
-        DateTimeZone dateTimeZone = DateTimeZone.getDefault();
+        ZoneId dateTimeZone = ZoneId.systemDefault();
         if (timeZoneID != null) {
-            dateTimeZone = DateTimeZone.forID(timeZoneID);
+            dateTimeZone = ZoneId.of(timeZoneID);
         }
-        LocalDate startInstant = new LocalDate(currentTime, dateTimeZone);
-        LocalDate endInstant = new LocalDate(millisAtEnd, dateTimeZone);
-        Days days = Days.daysBetween(startInstant, endInstant);
-        return days.getDays();
+
+        Instant startInstant = Instant.ofEpochMilli(currentTime);
+        ZonedDateTime startZDT = startInstant.atZone(dateTimeZone);
+        // truncate to beginning of day as DAYS.between computes fully elapsed days
+        ZonedDateTime startZDT0 = startZDT.truncatedTo(ChronoUnit.DAYS);
+
+        Instant endInstant = Instant.ofEpochMilli(millisAtEnd);
+        ZonedDateTime endZDT = endInstant.atZone(dateTimeZone);
+        // truncate to beginning of day as DAYS.between computes fully elapsed days
+        ZonedDateTime endZDT0 = endZDT.truncatedTo(ChronoUnit.DAYS);
+
+        // computes fully elapsed days
+        long dayCount = ChronoUnit.DAYS.between(startZDT0, endZDT0);
+        return (int) dayCount;
     }
 
     @Test
@@ -166,30 +192,45 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
         generateDailyRolloverAndCheckFileCount(cp);
     }
 
-    @Test
-    public void checkCleanupForBasicDailyRolloverWithSizeCap() {
-        long bytesOutputPerPeriod = 15984;
+    @ParameterizedTest
+    @MethodSource
+    public void checkCleanupForBasicDailyRolloverWithSizeCap(Long injectedCurrentTime) {
+        this.currentTime = injectedCurrentTime;
+        // the size cap is based on observations made during test runs
+        long bytesOutputPerPeriod = 16500;
         int sizeInUnitsOfBytesPerPeriod = 2;
+        // 1000 is to give some leeway
+        long sizeCap = sizeInUnitsOfBytesPerPeriod * bytesOutputPerPeriod + 1000;
 
-        cp.maxHistory(5).simulatedNumberOfPeriods(10).sizeCap(sizeInUnitsOfBytesPerPeriod * bytesOutputPerPeriod + 1000);
+
+
+        cp.maxHistory(5).simulatedNumberOfPeriods(10)
+                .sizeCap(sizeCap);
         generateDailyRollover(cp);
-        StatusPrinter.print(context);
+        // expect two archive for sizeInUnitsOfBytesPerPeriod =2 plus the latest period to remain
         checkFileCount(sizeInUnitsOfBytesPerPeriod + 1);
     }
 
+    static Stream<Long> checkCleanupForBasicDailyRolloverWithSizeCap() {
+        // currentTime = 1760822446333
+        // Sat Oct 18 2025 21:20:46.333 UTC
+        return Stream.of(1760822446333L, System.currentTimeMillis());
+    }
     @Test
     public void checkThatSmallTotalSizeCapLeavesAtLeastOneArhcive() {
         long WED_2016_03_23_T_131345_CET = WED_2016_03_23_T_230705_CET - 10 * CoreConstants.MILLIS_IN_ONE_HOUR;
 
         // long bytesOutputPerPeriod = 15984;
 
+
+
         cp = new ConfigParameters(WED_2016_03_23_T_131345_CET);
         final int verySmallCapSize = 1;
         cp.maxHistory(5).simulatedNumberOfPeriods(3).sizeCap(verySmallCapSize);
         generateDailyRollover(cp);
-        StatusPrinter.print(context);
+        // StatusPrinter.print(context);
         checkFileCountAtMost(1);
-       
+
     }
 
     @Test
@@ -198,7 +239,8 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
         generateDailyRolloverAndCheckFileCount(cp);
     }
 
-    // Since the duration of a month (in seconds) varies from month to month, tests with inactivity period must
+    // Since the duration of a month (in seconds) varies from month to month, tests
+    // with inactivity period must
     // be conducted with daily rollover not monthly
     @Test
     public void checkCleanupForDailyRollover_15Periods() {
@@ -227,11 +269,11 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
         String fileNamePattern = randomOutputDir + "clean-%d{" + DAILY_DATE_PATTERN + "}.txt";
 
         ConfigParameters cp0 = new ConfigParameters(currentTime).maxHistory(maxHistory).fileNamePattern(fileNamePattern)
-                        .simulatedNumberOfPeriods(maxHistory * 2);
+                .simulatedNumberOfPeriods(maxHistory * 2);
         long endTime = logOverMultiplePeriods(cp0);
 
-        ConfigParameters cp1 = new ConfigParameters(endTime + MILLIS_IN_DAY * 10).maxHistory(maxHistory).fileNamePattern(fileNamePattern)
-                        .simulatedNumberOfPeriods(maxHistory);
+        ConfigParameters cp1 = new ConfigParameters(endTime + MILLIS_IN_DAY * 10).maxHistory(maxHistory)
+                .fileNamePattern(fileNamePattern).simulatedNumberOfPeriods(maxHistory);
         logOverMultiplePeriods(cp1);
         checkFileCount(expectedCountWithoutFolders(maxHistory));
     }
@@ -249,8 +291,8 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
 
     @Test
     public void dailySizeBasedRolloverWithoutCap() {
-        SizeAndTimeBasedFNATP<Object> sizeAndTimeBasedFNATP = new SizeAndTimeBasedFNATP<Object>();
-        sizeAndTimeBasedFNATP.invocationGate = fixedRateInvocationGate;
+        SizeAndTimeBasedFileNamingAndTriggeringPolicy<Object> sizeAndTimeBasedFNATP = new SizeAndTimeBasedFileNamingAndTriggeringPolicy<Object>();
+        //sizeAndTimeBasedFNATP.invocationGate = fixedRateInvocationGate;
 
         sizeAndTimeBasedFNATP.setMaxFileSize(new FileSize(10000));
         tbfnatp = sizeAndTimeBasedFNATP;
@@ -263,10 +305,9 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
 
     @Test
     public void dailySizeBasedRolloverWithSizeCap() {
-        SizeAndTimeBasedFNATP<Object> sizeAndTimeBasedFNATP = new SizeAndTimeBasedFNATP<Object>();
-        sizeAndTimeBasedFNATP.invocationGate = new FixedRateInvocationGate(ticksPerPeriod / 8);
-        long bytesPerPeriod = 17000;
-        long fileSize = (bytesPerPeriod) / 5;
+        SizeAndTimeBasedFileNamingAndTriggeringPolicy<Object> sizeAndTimeBasedFNATP = new SizeAndTimeBasedFileNamingAndTriggeringPolicy<Object>();
+
+        long fileSize = 3400;
         int expectedFileCount = 10;
         long sizeCap = expectedFileCount * fileSize;
         sizeAndTimeBasedFNATP.setMaxFileSize(new FileSize(fileSize));
@@ -274,7 +315,9 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
         this.slashCount = computeSlashCount(DAILY_DATE_PATTERN);
 
         // 2016-03-05 00:14:39 CET
-        long simulatedTime = 1457133279186L;
+        //long simulatedTime = 1457133279186L;
+        long simulatedTime = getSimulatedTimeFromString("2016-03-05T00:14:39,186");
+
         ConfigParameters params = new ConfigParameters(simulatedTime);
         String fileNamePattern = randomOutputDir + "/%d{" + DAILY_DATE_PATTERN + "}-clean.%i";
         params.maxHistory(60).fileNamePattern(fileNamePattern).simulatedNumberOfPeriods(10).sizeCap(sizeCap);
@@ -283,22 +326,41 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
         List<File> foundFiles = findFilesByPattern("\\d{4}-\\d{2}-\\d{2}-clean(\\.\\d)");
         Collections.sort(foundFiles, new Comparator<File>() {
             public int compare(File f0, File f1) {
-                String s0 = f0.getName().toString();
-                String s1 = f1.getName().toString();
+                String s0 = f0.getName();
+                String s1 = f1.getName();
                 return s0.compareTo(s1);
             }
         });
-        System.out.print(foundFiles);
+
         StatusPrinter.print(context);
-        checkFileCount(expectedFileCount - 1);
+        foundFiles.forEach(f -> System.out.println(""+f+ " "+f.length()));
+        LongAdder la = new LongAdder();
+        foundFiles.forEach(f -> la.add(f.length()));
+        System.out.println("Sum: "+la.sum());
+
+        // adding fileSize to sizeCap may make sense
+        assertTrue(la.sum() < sizeCap);
+
+        checkFileCount(expectedFileCount + 1);
+    }
+
+    /**
+     * The returned millis is based on local time
+     * @param dateStr
+     * @return
+     */
+    private long getSimulatedTimeFromString(String dateStr) {
+        LocalDateTime localDateTime = LocalDateTime.parse(dateStr, STRICT_DATE_PARSER);
+        long simulatedTime = localDateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        return simulatedTime;
     }
 
     @Test
     public void dailyChronologSizeBasedRollover() {
-        SizeAndTimeBasedFNATP<Object> sizeAndTimeBasedFNATP = new SizeAndTimeBasedFNATP<Object>();
-        sizeAndTimeBasedFNATP.setMaxFileSize(new FileSize(10000));
-        sizeAndTimeBasedFNATP.invocationGate = fixedRateInvocationGate;
-        tbfnatp = sizeAndTimeBasedFNATP;
+        SizeAndTimeBasedFileNamingAndTriggeringPolicy<Object> sizeAndTimeBasedFileNamingAndTriggeringPolicy = new SizeAndTimeBasedFileNamingAndTriggeringPolicy<Object>();
+        sizeAndTimeBasedFileNamingAndTriggeringPolicy.setMaxFileSize(new FileSize(10000));
+        //sizeAndTimeBasedFileNamingAndTriggeringPolicy.invocationGate = fixedRateInvocationGate;
+        tbfnatp = sizeAndTimeBasedFileNamingAndTriggeringPolicy;
         slashCount = 1;
         String fileNamePattern = randomOutputDir + "/%d{" + DAILY_DATE_PATTERN + "}/clean.%i.zip";
         cp.maxHistory(5).fileNamePattern(fileNamePattern).simulatedNumberOfPeriods(5 * 3);
@@ -308,10 +370,10 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
 
     @Test
     public void dailyChronologSizeBasedRolloverWithSecondPhase() {
-        SizeAndTimeBasedFNATP<Object> sizeAndTimeBasedFNATP = new SizeAndTimeBasedFNATP<Object>();
-        sizeAndTimeBasedFNATP.setMaxFileSize(new FileSize(10000));
-        sizeAndTimeBasedFNATP.invocationGate = fixedRateInvocationGate;
-        tbfnatp = sizeAndTimeBasedFNATP;
+        SizeAndTimeBasedFileNamingAndTriggeringPolicy<Object> sizeAndTimeBasedFileNamingAndTriggeringPolicy = new SizeAndTimeBasedFileNamingAndTriggeringPolicy<Object>();
+        sizeAndTimeBasedFileNamingAndTriggeringPolicy.setMaxFileSize(new FileSize(10000));
+        //sizeAndTimeBasedFileNamingAndTriggeringPolicy.invocationGate = fixedRateInvocationGate;
+        tbfnatp = sizeAndTimeBasedFileNamingAndTriggeringPolicy;
         this.slashCount = 1;
         String fileNamePattern = randomOutputDir + "/%d{" + DAILY_DATE_PATTERN + "}/clean.%i";
         int maxHistory = 5;
@@ -319,17 +381,18 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
         long endTime = logOverMultiplePeriods(cp);
 
         int simulatedNumberOfPeriods = maxHistory * 4;
-        ConfigParameters cp1 = new ConfigParameters(endTime + MILLIS_IN_DAY * 7).maxHistory(maxHistory).fileNamePattern(fileNamePattern)
-                        .simulatedNumberOfPeriods(simulatedNumberOfPeriods);
+        ConfigParameters cp1 = new ConfigParameters(endTime + MILLIS_IN_DAY * 7).maxHistory(maxHistory)
+                .fileNamePattern(fileNamePattern).simulatedNumberOfPeriods(simulatedNumberOfPeriods);
         logOverMultiplePeriods(cp1);
         checkDirPatternCompliance(maxHistory + 1);
     }
 
-    void logTwiceAndStop(long currentTime, String fileNamePattern, int maxHistory) {
-        ConfigParameters params = new ConfigParameters(currentTime).fileNamePattern(fileNamePattern).maxHistory(maxHistory);
-        buildRollingFileAppender(params, DO_CLEAN_HISTORY_ON_START);
+    void logTwiceAndStop(long currentTime, String fileNamePattern, int maxHistory, long durationInMillis) {
+        ConfigParameters params = new ConfigParameters(currentTime).fileNamePattern(fileNamePattern)
+                .maxHistory(maxHistory);
+        configureRollingFileAppender(params, DO_CLEAN_HISTORY_ON_START);
         rfa.doAppend("Hello ----------------------------------------------------------" + new Date(currentTime));
-        currentTime += MILLIS_IN_DAY / 2;
+        currentTime += durationInMillis / 2;
         add(tbrp.compressionFuture);
         add(tbrp.cleanUpFuture);
         waitForJobsToComplete();
@@ -338,49 +401,58 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
         rfa.stop();
     }
 
+    // LOGBACK-1562
     @Test
-    public void cleanHistoryOnStart() {
+    public void cleanHistoryOnStartWithHourPattern() {
         long simulatedTime = WED_2016_03_23_T_230705_CET;
-        System.out.println(new Date(simulatedTime));
-
-        String fileNamePattern = randomOutputDir + "clean-%d{" + DAILY_DATE_PATTERN + "}.txt";
+        String fileNamePattern = randomOutputDir + "clean-%d{" + DAILY_HOUR_PATTERN + "}.txt";
         int maxHistory = 3;
         for (int i = 0; i <= 5; i++) {
-            logTwiceAndStop(simulatedTime, fileNamePattern, maxHistory);
-            simulatedTime += MILLIS_IN_DAY;
+            logTwiceAndStop(simulatedTime, fileNamePattern, maxHistory, MILLIS_IN_HOUR);
+            simulatedTime += MILLIS_IN_HOUR;
         }
-        StatusPrinter.print(context);
+        checkFileCount(expectedCountWithoutFolders(maxHistory));
+    }
+
+    @Disabled
+    @Test
+    // this test assumes a high degree of collisions in the archived files. Every 24
+    // hours, the archive belonging to the previous day will be overwritten. Given that
+    // logback goes 14 days (336 hours) in history to clean files on start up, it is
+    // bound to delete more recent files. It is not logback's responsibility
+    // to cater for such degenerate cases.
+    public void cleanHistoryOnStartWithHourPatternWithCollisions() {
+        long now = this.currentTime;
+        String fileNamePattern = randomOutputDir + "clean-%d{HH}.txt";
+        int maxHistory = 3;
+        for (int i = 0; i <= 5; i++) {
+            logTwiceAndStop(now, fileNamePattern, maxHistory, MILLIS_IN_DAY);
+            now = now + MILLIS_IN_HOUR;
+        }
         checkFileCount(expectedCountWithoutFolders(maxHistory));
     }
 
     @Test
     public void cleanHistoryOnStartWithDayPattern() {
         long simulatedTime = WED_2016_03_23_T_230705_CET;
-        String fileNamePattern = randomOutputDir + "clean-%d{yyyy-MM-dd}.txt";
+        String fileNamePattern = randomOutputDir + "clean-%d{" + DAILY_DATE_PATTERN + "}.txt";
         int maxHistory = 3;
         for (int i = 0; i <= 5; i++) {
-            logTwiceAndStop(simulatedTime, fileNamePattern, maxHistory);
+            logTwiceAndStop(simulatedTime, fileNamePattern, maxHistory, MILLIS_IN_DAY);
             simulatedTime += MILLIS_IN_DAY;
         }
-        StatusPrinter.print(context);
         checkFileCount(expectedCountWithoutFolders(maxHistory));
     }
 
-    @Ignore
     @Test
-    // this test assumes a high degree of collisions in the archived files. Every 24 hours, the archive
-    // belonging to the previous day will be overwritten. Given that logback goes 14 days (336 hours) in history
-    // to clean files on start up, it is bound to delete more recent files. It is not logback's responsibility
-    // to cater for such degenerate cases.
-    public void cleanHistoryOnStartWithHourPattern() {
-        long now = this.currentTime;
-        String fileNamePattern = randomOutputDir + "clean-%d{HH}.txt";
+    public void cleanHistoryOnStartWithHourDayPattern() {
+        long simulatedTime = WED_2016_03_23_T_230705_CET;
+        String fileNamePattern = randomOutputDir + "clean-%d{yyyy-MM-dd-HH}.txt";
         int maxHistory = 3;
         for (int i = 0; i <= 5; i++) {
-            logTwiceAndStop(now, fileNamePattern, maxHistory);
-            now = now + MILLIS_IN_HOUR;
+            logTwiceAndStop(simulatedTime, fileNamePattern, maxHistory, MILLIS_IN_HOUR);
+            simulatedTime += MILLIS_IN_HOUR;
         }
-        StatusPrinter.print(context);
         checkFileCount(expectedCountWithoutFolders(maxHistory));
     }
 
@@ -397,7 +469,7 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
         return result;
     }
 
-    void buildRollingFileAppender(ConfigParameters cp, boolean cleanHistoryOnStart) {
+    void configureRollingFileAppender(ConfigParameters cp, boolean cleanHistoryOnStart) {
         rfa.setContext(context);
         rfa.setEncoder(encoder);
         tbrp.setContext(context);
@@ -406,6 +478,7 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
         tbrp.setTotalSizeCap(new FileSize(cp.sizeCap));
         tbrp.setParent(rfa);
         tbrp.setCleanHistoryOnStart(cleanHistoryOnStart);
+        tbfnatp.setContext(context);
         tbrp.timeBasedFileNamingAndTriggeringPolicy = tbfnatp;
         tbrp.timeBasedFileNamingAndTriggeringPolicy.setCurrentTime(cp.simulatedTime);
         tbrp.start();
@@ -417,35 +490,44 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
     boolean DO_NOT_CLEAN_HISTORY_ON_START = false;
 
     long logOverMultiplePeriods(ConfigParameters cp) {
+        //addOnConsoleStatusListenerForDebugging();
 
-        buildRollingFileAppender(cp, DO_NOT_CLEAN_HISTORY_ON_START);
+        configureRollingFileAppender(cp, DO_NOT_CLEAN_HISTORY_ON_START);
+
 
         int runLength = cp.simulatedNumberOfPeriods * ticksPerPeriod;
         int startInactivityIndex = cp.startInactivity * ticksPerPeriod;
         int endInactivityIndex = startInactivityIndex + cp.numInactivityPeriods * ticksPerPeriod;
         long tickDuration = cp.periodDurationInMillis / ticksPerPeriod;
 
-        System.out.println("cp.periodDurationInMillis=" + cp.periodDurationInMillis + ", tickDuration=:" + tickDuration + ", runLength=" + runLength);
-        for (int i = 0; i <= runLength; i++) {
-            Date currentDate = new Date(tbrp.timeBasedFileNamingAndTriggeringPolicy.getCurrentTime());
-            if (i < startInactivityIndex || i > endInactivityIndex) {
-                StringBuilder sb = new StringBuilder("Hello");
-                String currentDateStr = currentDate.toString();
-                String iAsString = Integer.toString(i);
-                sb.append(currentDateStr);
-                SpacePadder.spacePad(sb, 66 + (3 - iAsString.length() - currentDateStr.length()));
-                sb.append(iAsString);
-                rfa.doAppend(sb.toString());
-            } 
+        System.out.println("ticksPerPeriod=" + ticksPerPeriod);
+        System.out.println("cp.startInactivity="+cp.startInactivity);
+        System.out.println("cp.simulatedNumberOfPeriods="+cp.simulatedNumberOfPeriods);
+        System.out.println("cp.periodDurationInMillis="+cp.periodDurationInMillis);
 
-            tbrp.timeBasedFileNamingAndTriggeringPolicy.setCurrentTime(addTime(tbrp.timeBasedFileNamingAndTriggeringPolicy.getCurrentTime(), tickDuration));
-            
+        System.out.println("runLength=" + runLength);
+
+        System.out.println("startInactivityIndex=" + startInactivityIndex);
+        System.out.println("endInactivityIndex=" + endInactivityIndex);
+        System.out.println("tickDuration=" + tickDuration);
+        System.out.println(" ");
+
+        for (int i = 0; i <= runLength; i++) {
+            long timeInMillis = tbrp.timeBasedFileNamingAndTriggeringPolicy.getCurrentTime();
+
+            Date currentDate = new Date(timeInMillis);
+            //System.out.println("i=" + i + ", currentDate=" + currentDate);
+            if (i < startInactivityIndex || i > endInactivityIndex) {
+                rfa.doAppend(buildMessageString(currentDate, i));
+            }
+
+            tbrp.timeBasedFileNamingAndTriggeringPolicy.setCurrentTime(addTime(timeInMillis, tickDuration));
+
             add(tbrp.compressionFuture);
             add(tbrp.cleanUpFuture);
             waitForJobsToComplete();
         }
-        
-        
+
         try {
             Thread.sleep(100);
         } catch (InterruptedException e) {
@@ -454,8 +536,26 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
         }
         rfa.stop();
 
-        System.out.println("Current time at end of loop: "+new Date(tbrp.timeBasedFileNamingAndTriggeringPolicy.getCurrentTime()));
+        // System.out.println("Current time at end of loop: "+new
+        // Date(tbrp.timeBasedFileNamingAndTriggeringPolicy.getCurrentTime()));
         return tbrp.timeBasedFileNamingAndTriggeringPolicy.getCurrentTime();
+    }
+
+    private void addOnConsoleStatusListenerForDebugging() {
+        OnConsoleStatusListener onConsoleStatusListener = new OnConsoleStatusListener();
+        onConsoleStatusListener.setContext(context);
+        onConsoleStatusListener.start();
+        context.getStatusManager().add(onConsoleStatusListener);
+    }
+
+    private static String buildMessageString(Date currentDate, int i) {
+        StringBuilder sb = new StringBuilder("Hello");
+        String currentDateStr = currentDate.toString();
+        String iAsString = Integer.toString(i);
+        sb.append(currentDateStr);
+        SpacePadder.spacePad(sb, 68 + (3 - iAsString.length() - currentDateStr.length() - CoreConstants.LINE_SEPARATOR_LEN));
+        sb.append(iAsString);
+        return sb.toString();
     }
 
     void fillWithChar(StringBuffer sb, char c, int count) {
@@ -479,8 +579,9 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
         findFilesInFolderRecursivelyByPatterMatch(dir, fileList, "clean");
         List<File> dirList = new ArrayList<File>();
         findAllFoldersInFolderRecursively(dir, dirList);
-        String msg = "expectedDirCountMin=" + expectedDirCountMin + ", expectedDirCountMax=" + expectedDirCountMax + " actual value=" + dirList.size();
-        assertTrue(msg, expectedDirCountMin <= dirList.size() && dirList.size() <= expectedDirCountMax);
+        String msg = "expectedDirCountMin=" + expectedDirCountMin + ", expectedDirCountMax=" + expectedDirCountMax
+                + " actual value=" + dirList.size();
+        assertTrue(expectedDirCountMin <= dirList.size() && dirList.size() <= expectedDirCountMax, msg);
     }
 
     void checkFileCount(int expectedCount) {
@@ -495,17 +596,18 @@ public class TimeBasedRollingWithArchiveRemoval_Test extends ScaffoldingForRolli
         List<File> fileList = new ArrayList<File>();
         findAllDirsOrStringContainsFilesRecursively(dir, fileList, "clean");
         int fileListSize = fileList.size();
-        
-        assertTrue("file list size "+ fileListSize+", expectedCount="+expectedCount, fileListSize <= expectedCount);
+
+        assertTrue(fileListSize <= expectedCount, "file list size " + fileListSize + ", expectedCount=" + expectedCount);
     }
-    
+
     int expectedCountWithoutFoldersWithInactivity(int maxHistory, int totalPeriods, int endOfInactivity) {
         int availableHistory = (totalPeriods + 1) - endOfInactivity;
         int actualHistory = Math.min(availableHistory, maxHistory + 1);
         return actualHistory;
     }
 
-    void genericFindMatching(final FileMatchFunction matchFunc, File dir, List<File> fileList, final String pattern, boolean includeDirs) {
+    void genericFindMatching(final FileMatchFunction matchFunc, File dir, List<File> fileList, final String pattern,
+                             boolean includeDirs) {
         if (dir.isDirectory()) {
             File[] matchArray = dir.listFiles(new FileFilter() {
                 public boolean accept(File f) {

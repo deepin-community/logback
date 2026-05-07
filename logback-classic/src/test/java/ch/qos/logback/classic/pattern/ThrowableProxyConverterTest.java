@@ -13,6 +13,18 @@
  */
 package ch.qos.logback.classic.pattern;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.LoggingEvent;
+import ch.qos.logback.classic.util.TestHelper;
+import ch.qos.logback.core.CoreConstants;
+import ch.qos.logback.core.util.EnvUtil;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
 import java.io.BufferedReader;
 import java.io.PrintWriter;
 import java.io.StringReader;
@@ -21,22 +33,11 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.Arrays;
 import java.util.List;
 
-import ch.qos.logback.core.CoreConstants;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.LoggerContext;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.classic.spi.LoggingEvent;
-import ch.qos.logback.classic.util.TestHelper;
-
-import static ch.qos.logback.classic.util.TestHelper.addSuppressed;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.Assert.*;
-import static org.junit.Assume.assumeTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class ThrowableProxyConverterTest {
 
@@ -45,32 +46,31 @@ public class ThrowableProxyConverterTest {
     StringWriter sw = new StringWriter();
     PrintWriter pw = new PrintWriter(sw);
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         tpc.setContext(lc);
         tpc.start();
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
     }
 
     private ILoggingEvent createLoggingEvent(Throwable t) {
-        return new LoggingEvent(this.getClass().getName(), lc.getLogger(Logger.ROOT_LOGGER_NAME), Level.DEBUG, "test message", t, null);
+        return new LoggingEvent(this.getClass().getName(), lc.getLogger(Logger.ROOT_LOGGER_NAME), Level.DEBUG,
+                "test message", t, null);
     }
 
     @Test
     public void suppressed() throws InvocationTargetException, IllegalAccessException {
-        assumeTrue(TestHelper.suppressedSupported()); // only execute on Java 7, would work anyway but doesn't make
-                                                      // sense.
         Exception ex = null;
         try {
             someMethod();
         } catch (Exception e) {
             Exception fooException = new Exception("Foo");
             Exception barException = new Exception("Bar");
-            addSuppressed(e, fooException);
-            addSuppressed(e, barException);
+            e.addSuppressed(fooException);
+            e.addSuppressed(barException);
             ex = e;
         }
         verify(ex);
@@ -78,8 +78,6 @@ public class ThrowableProxyConverterTest {
 
     @Test
     public void suppressedWithCause() throws InvocationTargetException, IllegalAccessException {
-        assumeTrue(TestHelper.suppressedSupported()); // only execute on Java 7, would work anyway but doesn't make
-                                                      // sense.
         Exception ex = null;
         try {
             someMethod();
@@ -87,16 +85,14 @@ public class ThrowableProxyConverterTest {
             ex = new Exception("Wrapper", e);
             Exception fooException = new Exception("Foo");
             Exception barException = new Exception("Bar");
-            addSuppressed(ex, fooException);
-            addSuppressed(e, barException);
+            e.addSuppressed(fooException);
+            e.addSuppressed(barException);
         }
         verify(ex);
     }
 
     @Test
     public void suppressedWithSuppressed() throws Exception {
-        assumeTrue(TestHelper.suppressedSupported()); // only execute on Java 7, would work anyway but doesn't make
-                                                      // sense.
         Exception ex = null;
         try {
             someMethod();
@@ -104,8 +100,8 @@ public class ThrowableProxyConverterTest {
             ex = new Exception("Wrapper", e);
             Exception fooException = new Exception("Foo");
             Exception barException = new Exception("Bar");
-            addSuppressed(barException, fooException);
-            addSuppressed(e, barException);
+            barException.addSuppressed(fooException);
+            e.addSuppressed(barException);
         }
         verify(ex);
     }
@@ -123,6 +119,29 @@ public class ThrowableProxyConverterTest {
     }
 
     @Test
+    public void cyclicCause() {
+        // Earlier JDKs may format things differently
+        if (!EnvUtil.isJDK16OrHigher())
+            return;
+        Exception e = new Exception("foo");
+        Exception e2 = new Exception(e);
+        e.initCause(e2);
+        verify(e);
+    }
+
+    @Test
+    public void cyclicSuppressed() {
+        // Earlier JDKs may format things differently
+        if (!EnvUtil.isJDK16OrHigher())
+            return;
+
+        Exception e = new Exception("foo");
+        Exception e2 = new Exception(e);
+        e.addSuppressed(e2);
+        verify(e);
+    }
+
+    @Test
     public void withArgumentOfOne() throws Exception {
         final Throwable t = TestHelper.makeNestedException(0);
         t.printStackTrace(pw);
@@ -134,10 +153,11 @@ public class ThrowableProxyConverterTest {
 
         final String result = tpc.convert(le);
 
+        System.out.println(result);
         final BufferedReader reader = new BufferedReader(new StringReader(result));
         assertTrue(reader.readLine().contains(t.getMessage()));
         assertNotNull(reader.readLine());
-        assertNull("Unexpected line in stack trace", reader.readLine());
+        assertNull(reader.readLine(), "Unexpected line in stack trace");
     }
 
     @Test
@@ -155,7 +175,7 @@ public class ThrowableProxyConverterTest {
         final BufferedReader reader = new BufferedReader(new StringReader(result));
         assertTrue(reader.readLine().contains(t.getMessage()));
         assertNotNull(reader.readLine());
-        assertNull("Unexpected line in stack trace", reader.readLine());
+        assertNull(reader.readLine(), "Unexpected line in stack trace");
     }
 
     @Test
@@ -173,7 +193,7 @@ public class ThrowableProxyConverterTest {
 
         // then
         assertThat(result).doesNotContain(nameOfContainingMethod);
-        
+
     }
 
     @Test
@@ -219,7 +239,7 @@ public class ThrowableProxyConverterTest {
 
         ILoggingEvent le = createLoggingEvent(t);
         String result = tpc.convert(le);
-        System.out.println(result);
+        // System.out.println(result);
         result = result.replace("common frames omitted", "more");
         assertEquals(sw.toString(), result);
     }

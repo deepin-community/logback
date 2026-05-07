@@ -13,13 +13,16 @@
  */
 package ch.qos.logback.core.rolling.helper;
 
+import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import ch.qos.logback.core.Context;
 import ch.qos.logback.core.pattern.Converter;
 import ch.qos.logback.core.pattern.ConverterUtil;
+import ch.qos.logback.core.pattern.DynamicConverter;
 import ch.qos.logback.core.pattern.LiteralConverter;
 import ch.qos.logback.core.pattern.parser.Node;
 import ch.qos.logback.core.pattern.parser.Parser;
@@ -37,10 +40,10 @@ import ch.qos.logback.core.spi.ContextAwareBase;
  */
 public class FileNamePattern extends ContextAwareBase {
 
-    static final Map<String, String> CONVERTER_MAP = new HashMap<String, String>();
+    static final Map<String, Supplier<DynamicConverter>> CONVERTER_MAP = new HashMap<>();
     static {
-        CONVERTER_MAP.put(IntegerTokenConverter.CONVERTER_KEY, IntegerTokenConverter.class.getName());
-        CONVERTER_MAP.put(DateTokenConverter.CONVERTER_KEY, DateTokenConverter.class.getName());
+        CONVERTER_MAP.put(IntegerTokenConverter.CONVERTER_KEY, IntegerTokenConverter::new);
+        CONVERTER_MAP.put(DateTokenConverter.CONVERTER_KEY, DateTokenConverter::new);
     }
 
     String pattern;
@@ -54,12 +57,13 @@ public class FileNamePattern extends ContextAwareBase {
         ConverterUtil.startConverters(this.headTokenConverter);
     }
 
-    
     void parse() {
         try {
             // http://jira.qos.ch/browse/LOGBACK-197
-            // we escape ')' for parsing purposes. Note that the original pattern is preserved
-            // because it is shown to the user in status messages. We don't want the escaped version
+            // we escape ')' for parsing purposes. Note that the original pattern is
+            // preserved
+            // because it is shown to the user in status messages. We don't want the escaped
+            // version
             // to leak out.
             String patternForParsing = escapeRightParantesis(pattern);
             Parser<Object> p = new Parser<Object>(patternForParsing, new AlmostAsIsEscapeUtil());
@@ -88,7 +92,6 @@ public class FileNamePattern extends ContextAwareBase {
         return result;
     }
 
-
     @Override
     public boolean equals(Object obj) {
         if (this == obj)
@@ -105,7 +108,6 @@ public class FileNamePattern extends ContextAwareBase {
             return false;
         return true;
     }
-
 
     public DateTokenConverter<Object> getPrimaryDateTokenConverter() {
         Converter<Object> p = headTokenConverter;
@@ -141,7 +143,7 @@ public class FileNamePattern extends ContextAwareBase {
         IntegerTokenConverter itc = getIntegerTokenConverter();
         return itc != null;
     }
-    
+
     public String convertMultipleArguments(Object... objectList) {
         StringBuilder buf = new StringBuilder();
         Converter<Object> c = headTokenConverter;
@@ -189,8 +191,10 @@ public class FileNamePattern extends ContextAwareBase {
     /**
      * Given date, convert this instance to a regular expression.
      *
-     * Used to compute sub-regex when the pattern has both %d and %i, and the
-     * date is known.
+     * Used to compute sub-regex when the pattern has both %d and %i, and the date
+     * is known.
+     * 
+     * @param date - known date
      */
     public String toRegexForFixedDate(Date date) {
         StringBuilder buf = new StringBuilder();
@@ -199,7 +203,7 @@ public class FileNamePattern extends ContextAwareBase {
             if (p instanceof LiteralConverter) {
                 buf.append(p.convert(null));
             } else if (p instanceof IntegerTokenConverter) {
-                buf.append("(\\d{1,3})");
+                buf.append("(\\d+)");
             } else if (p instanceof DateTokenConverter) {
                 buf.append(p.convert(date));
             }
@@ -207,6 +211,32 @@ public class FileNamePattern extends ContextAwareBase {
         }
         return buf.toString();
     }
+
+
+    /**
+     * Given date, convert this instance to a regular expression.
+     *
+     * Used to compute sub-regex when the pattern has both %d and %i, and the date
+     * is known.
+     *
+     * @param instant - known instant
+     */
+    public String toRegexForFixedDate(Instant instant) {
+        StringBuilder buf = new StringBuilder();
+        Converter<Object> p = headTokenConverter;
+        while (p != null) {
+            if (p instanceof LiteralConverter) {
+                buf.append(p.convert(null));
+            } else if (p instanceof IntegerTokenConverter) {
+                buf.append("(\\d+)");
+            } else if (p instanceof DateTokenConverter) {
+                buf.append(p.convert(instant));
+            }
+            p = p.getNext();
+        }
+        return buf.toString();
+    }
+
 
     /**
      * Given date, convert this instance to a regular expression
@@ -218,7 +248,7 @@ public class FileNamePattern extends ContextAwareBase {
             if (p instanceof LiteralConverter) {
                 buf.append(p.convert(null));
             } else if (p instanceof IntegerTokenConverter) {
-                buf.append("\\d{1,2}");
+                buf.append("\\d+");
             } else if (p instanceof DateTokenConverter) {
                 DateTokenConverter<Object> dtc = (DateTokenConverter<Object>) p;
                 buf.append(dtc.toRegex());

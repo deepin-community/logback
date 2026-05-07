@@ -13,14 +13,15 @@
  */
 package ch.qos.logback.classic;
 
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+
 import ch.qos.logback.classic.corpus.CorpusModel;
-import ch.qos.logback.core.contention.*;
-import org.junit.Before;
-import org.junit.Ignore;
-import org.junit.Test;
+import ch.qos.logback.core.testUtil.RunnableWithCounterAndDone;
+import ch.qos.logback.core.contention.ThreadedThroughputCalculator;
 
-import static org.junit.Assert.fail;
-
+@Disabled
 public class LoggerContextPerfTest {
 
     static int THREAD_COUNT = 10000;
@@ -33,7 +34,7 @@ public class LoggerContextPerfTest {
 
     CorpusModel corpusMaker;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
     }
 
@@ -69,7 +70,7 @@ public class LoggerContextPerfTest {
     @Test
     public void computeResults() throws InterruptedException {
         harness.execute(runnableArray);
-        harness.printThroughput("getLogger performance: ", true);
+        harness.printThroughput(runnableArray,"getLogger performance: ", true);
     }
 
     private class GetLoggerRunnable extends RunnableWithCounterAndDone {

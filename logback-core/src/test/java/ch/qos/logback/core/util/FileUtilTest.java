@@ -13,9 +13,6 @@
  */
 package ch.qos.logback.core.util;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -24,9 +21,14 @@ import java.util.Random;
 
 import ch.qos.logback.core.Context;
 import ch.qos.logback.core.ContextBase;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import ch.qos.logback.core.testUtil.CoreTestConstants;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class FileUtilTest {
 
@@ -36,12 +38,12 @@ public class FileUtilTest {
     // test-output folder is not always clean
     int diff = new Random().nextInt(10000);
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
 
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         for (File f : cleanupList) {
             f.delete();
@@ -81,7 +83,7 @@ public class FileUtilTest {
         File dirFile = new File(dir);
         dirFile.mkdir();
 
-        String src = CoreTestConstants.TEST_INPUT_PREFIX + "compress1.copy";
+        String src = CoreTestConstants.TEST_INPUT_PREFIX + "compress1.original";
         String target = CoreTestConstants.OUTPUT_DIR_PREFIX + "/fu" + diff + "/copyingWorks.txt";
 
         fileUtil.copy(src, target);

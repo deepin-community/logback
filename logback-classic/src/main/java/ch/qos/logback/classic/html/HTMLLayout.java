@@ -14,24 +14,28 @@
 package ch.qos.logback.classic.html;
 
 import java.util.Map;
+import java.util.function.Supplier;
 
 import ch.qos.logback.classic.PatternLayout;
 import ch.qos.logback.classic.pattern.MDCConverter;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.classic.html.DefaultCssBuilder;
 import ch.qos.logback.core.helpers.Transform;
 import ch.qos.logback.core.html.HTMLLayoutBase;
 import ch.qos.logback.core.html.IThrowableRenderer;
 import ch.qos.logback.core.pattern.Converter;
+import ch.qos.logback.core.pattern.DynamicConverter;
+
 import static ch.qos.logback.core.CoreConstants.LINE_SEPARATOR;
 
 /**
  * 
- * HTMLLayout outputs events in an HTML table. <p> The content of the table
- * columns are specified using a conversion pattern. See
- * {@link ch.qos.logback.classic.PatternLayout} for documentation on the
- * available patterns. <p> For more information about this layout, please refer
- * to the online manual at
+ * HTMLLayout outputs events in an HTML table.
+ * <p>
+ * The content of the table columns are specified using a conversion pattern.
+ * See {@link ch.qos.logback.classic.PatternLayout} for documentation on the
+ * available patterns.
+ * <p>
+ * For more information about this layout, please refer to the online manual at
  * http://logback.qos.ch/manual/layouts.html#ClassicHTMLLayout
  * 
  * @author Ceki G&uuml;lc&uuml;
@@ -69,8 +73,9 @@ public class HTMLLayout extends HTMLLayoutBase<ILoggingEvent> {
         }
     }
 
-    protected Map<String, String> getDefaultConverterMap() {
-        return PatternLayout.defaultConverterMap;
+    @Override
+    protected Map<String, Supplier<DynamicConverter>>  getDefaultConverterSupplierMap() {
+        return PatternLayout.DEFAULT_CONVERTER_SUPPLIER_MAP;
     }
 
     public String doLayout(ILoggingEvent event) {
@@ -117,7 +122,7 @@ public class HTMLLayout extends HTMLLayoutBase<ILoggingEvent> {
         buf.append(LINE_SEPARATOR);
     }
 
-    public IThrowableRenderer getThrowableRenderer() {
+    public IThrowableRenderer<ILoggingEvent> getThrowableRenderer() {
         return throwableRenderer;
     }
 
@@ -126,7 +131,7 @@ public class HTMLLayout extends HTMLLayoutBase<ILoggingEvent> {
     }
 
     @Override
-    protected String computeConverterName(Converter c) {
+    protected String computeConverterName(Converter<ILoggingEvent> c) {
         if (c instanceof MDCConverter) {
             MDCConverter mc = (MDCConverter) c;
             String key = mc.getFirstOption();

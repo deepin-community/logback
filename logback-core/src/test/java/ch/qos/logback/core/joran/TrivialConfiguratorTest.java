@@ -13,10 +13,6 @@
  */
 package ch.qos.logback.core.joran;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -24,33 +20,41 @@ import java.io.InputStream;
 import java.net.URL;
 import java.net.URLConnection;
 import java.util.HashMap;
+import java.util.function.Supplier;
 import java.util.jar.JarOutputStream;
 import java.util.zip.ZipEntry;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import ch.qos.logback.core.Context;
 import ch.qos.logback.core.ContextBase;
 import ch.qos.logback.core.CoreConstants;
 import ch.qos.logback.core.joran.action.Action;
+import ch.qos.logback.core.joran.action.TopElementAction;
 import ch.qos.logback.core.joran.action.ext.IncAction;
 import ch.qos.logback.core.joran.spi.ElementSelector;
 import ch.qos.logback.core.joran.spi.JoranException;
 import ch.qos.logback.core.status.Status;
-import ch.qos.logback.core.status.TrivialStatusListener;
+import ch.qos.logback.core.testUtil.CoreTestConstants;
 import ch.qos.logback.core.testUtil.RandomUtil;
-import ch.qos.logback.core.util.CoreTestConstants;
+import ch.qos.logback.core.testUtil.TrivialStatusListener;
 
 public class TrivialConfiguratorTest {
 
     Context context = new ContextBase();
-    HashMap<ElementSelector, Action> rulesMap = new HashMap<ElementSelector, Action>();
+    HashMap<ElementSelector, Supplier<Action>> rulesMap = new HashMap<>();
+
+    @BeforeEach
+    public void setUp() {
+        // rule store is case-insensitive
+        rulesMap.put(new ElementSelector("x"), () -> new TopElementAction());
+        rulesMap.put(new ElementSelector("x/inc"), () -> new IncAction());
+
+    }
 
     public void doTest(String filename) throws Exception {
-
-        // rule store is case insensitve
-        rulesMap.put(new ElementSelector("x/inc"), new IncAction());
-
         TrivialConfigurator trivialConfigurator = new TrivialConfigurator(rulesMap);
 
         trivialConfigurator.setContext(context);
@@ -63,9 +67,9 @@ public class TrivialConfiguratorTest {
         int oldEndCount = IncAction.endCount;
         int oldErrorCount = IncAction.errorCount;
         doTest(CoreTestConstants.TEST_SRC_PREFIX + "input/joran/" + "inc.xml");
-        assertEquals(oldErrorCount, IncAction.errorCount);
-        assertEquals(oldBeginCount + 1, IncAction.beginCount);
-        assertEquals(oldEndCount + 1, IncAction.endCount);
+        Assertions.assertEquals(oldErrorCount, IncAction.errorCount);
+        Assertions.assertEquals(oldBeginCount + 1, IncAction.beginCount);
+        Assertions.assertEquals(oldEndCount + 1, IncAction.endCount);
     }
 
     @Test
@@ -77,11 +81,11 @@ public class TrivialConfiguratorTest {
         try {
             doTest(filename);
         } catch (Exception e) {
-            assertTrue(e.getMessage().startsWith("Could not open ["));
+            Assertions.assertTrue(e.getMessage().startsWith("Could not open ["));
         }
-        assertTrue(tsl.list.size() + " should be greater than or equal to 1", tsl.list.size() >= 1);
+        Assertions.assertTrue(tsl.list.size() >= 1, tsl.list.size() + " should be greater than or equal to 1");
         Status s0 = tsl.list.get(0);
-        assertTrue(s0.getMessage().startsWith("Could not open ["));
+        Assertions.assertTrue(s0.getMessage().startsWith("Could not open ["));
     }
 
     @Test
@@ -94,13 +98,13 @@ public class TrivialConfiguratorTest {
             doTest(filename);
         } catch (Exception e) {
         }
-        assertEquals(2, tsl.list.size());
+        Assertions.assertEquals(2, tsl.list.size());
         Status s0 = tsl.list.get(0);
-        assertTrue(s0.getMessage().startsWith(CoreConstants.XML_PARSING));
+        Assertions.assertTrue(s0.getMessage().startsWith(CoreConstants.XML_PARSING));
     }
 
     @Test
-    public void lbcore105() throws IOException, JoranException {
+    public void LOGBACK_117() throws IOException, JoranException {
         String jarEntry = "buzz.xml";
         File jarFile = makeRandomJarFile();
         fillInJarFile(jarFile, jarEntry);
@@ -109,12 +113,12 @@ public class TrivialConfiguratorTest {
         tc.setContext(context);
         tc.doConfigure(url);
         // deleting an open file fails
-        assertTrue(jarFile.delete());
-        assertFalse(jarFile.exists());
+        Assertions.assertTrue(jarFile.delete());
+        Assertions.assertFalse(jarFile.exists());
     }
 
     @Test
-    public void lbcore127() throws IOException, JoranException {
+    public void LOGBACK_163() throws IOException, JoranException {
         String jarEntry = "buzz.xml";
         String jarEntry2 = "lightyear.xml";
 
@@ -136,8 +140,8 @@ public class TrivialConfiguratorTest {
         is.close();
 
         // deleting an open file fails
-        assertTrue(jarFile.delete());
-        assertFalse(jarFile.exists());
+        Assertions.assertTrue(jarFile.delete());
+        Assertions.assertFalse(jarFile.exists());
     }
 
     File makeRandomJarFile() {

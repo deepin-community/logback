@@ -15,6 +15,7 @@ package ch.qos.logback.core.html;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import ch.qos.logback.core.Context;
 import ch.qos.logback.core.CoreConstants;
@@ -22,13 +23,14 @@ import static ch.qos.logback.core.CoreConstants.LINE_SEPARATOR;
 import ch.qos.logback.core.LayoutBase;
 import ch.qos.logback.core.pattern.Converter;
 import ch.qos.logback.core.pattern.ConverterUtil;
+import ch.qos.logback.core.pattern.DynamicConverter;
 import ch.qos.logback.core.pattern.parser.Node;
 import ch.qos.logback.core.pattern.parser.Parser;
 import ch.qos.logback.core.spi.ScanException;
 
 /**
- * This class is a base class for HTMLLayout classes part of
- * other logback modules such as logback-classic and logback-access.
+ * This class is a base class for HTMLLayout classes part of other logback
+ * modules such as logback-classic and logback-access.
  * 
  *
  * @author S&eacute;bastien Pennec
@@ -95,26 +97,27 @@ public abstract class HTMLLayoutBase<E> extends LayoutBase<E> {
         }
     }
 
-    protected abstract Map<String, String> getDefaultConverterMap();
+    protected abstract Map<String, Supplier<DynamicConverter>> getDefaultConverterSupplierMap();
 
     /**
      * Returns a map where the default converter map is merged with the map
      * contained in the context.
      */
-    public Map<String, String> getEffectiveConverterMap() {
-        Map<String, String> effectiveMap = new HashMap<String, String>();
+    public Map<String, Supplier<DynamicConverter>> getEffectiveConverterMap() {
+        Map<String, Supplier<DynamicConverter>> effectiveMap = new HashMap<>();
 
         // add the least specific map fist
-        Map<String, String> defaultMap = getDefaultConverterMap();
-        if (defaultMap != null) {
-            effectiveMap.putAll(defaultMap);
+        Map<String, Supplier<DynamicConverter>> defaultSupplierMap = getDefaultConverterSupplierMap();
+        if (defaultSupplierMap != null) {
+            effectiveMap.putAll(defaultSupplierMap);
         }
 
         // contextMap is more specific than the default map
         Context context = getContext();
         if (context != null) {
             @SuppressWarnings("unchecked")
-            Map<String, String> contextMap = (Map<String, String>) context.getObject(CoreConstants.PATTERN_RULE_REGISTRY);
+            Map<String, Supplier<DynamicConverter>> contextMap = (Map<String, Supplier<DynamicConverter>>) context
+                    .getObject(CoreConstants.PATTERN_RULE_REGISTRY_FOR_SUPPLIERS);
             if (contextMap != null) {
                 effectiveMap.putAll(contextMap);
             }
@@ -123,8 +126,8 @@ public abstract class HTMLLayoutBase<E> extends LayoutBase<E> {
     }
 
     /**
-     * The <b>Title </b> option takes a String value. This option sets the
-     * document title of the generated HTML document.
+     * The <b>Title </b> option takes a String value. This option sets the document
+     * title of the generated HTML document.
      * 
      * <p>
      * Defaults to 'Logback Log Messages'.
@@ -195,7 +198,7 @@ public abstract class HTMLLayoutBase<E> extends LayoutBase<E> {
     }
 
     private void buildHeaderRowForTable(StringBuilder sbuf) {
-        Converter c = head;
+        Converter<E> c = head;
         String name;
         sbuf.append("<tr class=\"header\">");
         sbuf.append(LINE_SEPARATOR);
@@ -246,7 +249,7 @@ public abstract class HTMLLayoutBase<E> extends LayoutBase<E> {
         }
     }
 
-    protected String computeConverterName(Converter c) {
+    protected String computeConverterName(Converter<E> c) {
         String className = c.getClass().getSimpleName();
         int index = className.indexOf("Converter");
         if (index == -1) {

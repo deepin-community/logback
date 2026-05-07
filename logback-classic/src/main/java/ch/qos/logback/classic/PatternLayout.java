@@ -15,21 +15,23 @@ package ch.qos.logback.classic;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import ch.qos.logback.classic.pattern.*;
 import ch.qos.logback.classic.pattern.color.HighlightingCompositeConverter;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.CoreConstants;
+import ch.qos.logback.core.pattern.DynamicConverter;
 import ch.qos.logback.core.pattern.PatternLayoutBase;
 import ch.qos.logback.core.pattern.color.*;
 import ch.qos.logback.core.pattern.parser.Parser;
 
 /**
  * <p>
- * A flexible layout configurable with pattern string. The goal of this class is
- * to {@link #format format} a {@link ILoggingEvent} and return the results in a
- * {#link String}. The format of the result depends on the
- * <em>conversion pattern</em>.
+ * A flexible layout configurable with pattern string. The main method in this class is
+ * to {@link #doLayout(ILoggingEvent)}. It returns the results as a
+ * {#link String}. The format and contents of the result depends on the <em>conversion
+ * pattern</em>.
  * <p>
  * For more information about this layout, please refer to the online manual at
  * http://logback.qos.ch/manual/layouts.html#PatternLayout
@@ -38,91 +40,141 @@ import ch.qos.logback.core.pattern.parser.Parser;
 
 public class PatternLayout extends PatternLayoutBase<ILoggingEvent> {
 
-    public static final Map<String, String> defaultConverterMap = new HashMap<String, String>();
+    public static final Map<String, Supplier<DynamicConverter>> DEFAULT_CONVERTER_SUPPLIER_MAP = new HashMap<>();
+
+    /**
+     * @deprecated replaced by {@link #DEFAULT_CONVERTER_SUPPLIER_MAP}
+     */
+    @Deprecated
+    public static final Map<String, String> DEFAULT_CONVERTER_MAP = new HashMap<>();
+    public static final Map<String, String> CONVERTER_CLASS_TO_KEY_MAP = new HashMap<String, String>();
+
+    /**
+     * @deprecated replaced by {@link #DEFAULT_CONVERTER_MAP} in turn itself replaced  by
+     * {@link #DEFAULT_CONVERTER_SUPPLIER_MAP}
+     */
+    @Deprecated
+    public static final Map<String, String> defaultConverterMap = DEFAULT_CONVERTER_MAP;
+
     public static final String HEADER_PREFIX = "#logback.classic pattern: ";
 
     static {
-        defaultConverterMap.putAll(Parser.DEFAULT_COMPOSITE_CONVERTER_MAP);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.putAll(Parser.DEFAULT_COMPOSITE_CONVERTER_MAP);
 
-        defaultConverterMap.put("d", DateConverter.class.getName());
-        defaultConverterMap.put("date", DateConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("d", DateConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("date", DateConverter::new);
+        // used by PrefixComposite converter
+        CONVERTER_CLASS_TO_KEY_MAP.put(DateConverter.class.getName(), "date");
 
-        defaultConverterMap.put("r", RelativeTimeConverter.class.getName());
-        defaultConverterMap.put("relative", RelativeTimeConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("ms", MicrosecondConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("micros", MicrosecondConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(MicrosecondConverter.class.getName(), "micros");
 
-        defaultConverterMap.put("level", LevelConverter.class.getName());
-        defaultConverterMap.put("le", LevelConverter.class.getName());
-        defaultConverterMap.put("p", LevelConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("ep", EpochConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("epoch", EpochConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(EpochConverter.class.getName(), "epoch");
 
-        defaultConverterMap.put("t", ThreadConverter.class.getName());
-        defaultConverterMap.put("thread", ThreadConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("r", RelativeTimeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("relative", RelativeTimeConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(RelativeTimeConverter.class.getName(), "relative");
 
-        defaultConverterMap.put("lo", LoggerConverter.class.getName());
-        defaultConverterMap.put("logger", LoggerConverter.class.getName());
-        defaultConverterMap.put("c", LoggerConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("level", LevelConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("le", LevelConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("p", LevelConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(LevelConverter.class.getName(), "level");
 
-        defaultConverterMap.put("m", MessageConverter.class.getName());
-        defaultConverterMap.put("msg", MessageConverter.class.getName());
-        defaultConverterMap.put("message", MessageConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("t", ThreadConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("thread", ThreadConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(ThreadConverter.class.getName(), "thread");
 
-        defaultConverterMap.put("C", ClassOfCallerConverter.class.getName());
-        defaultConverterMap.put("class", ClassOfCallerConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("lo", LoggerConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("logger", LoggerConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("c", LoggerConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(LoggerConverter.class.getName(), "logger");
 
-        defaultConverterMap.put("M", MethodOfCallerConverter.class.getName());
-        defaultConverterMap.put("method", MethodOfCallerConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("m", MessageConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("msg", MessageConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("message", MessageConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(MessageConverter.class.getName(), "message");
 
-        defaultConverterMap.put("L", LineOfCallerConverter.class.getName());
-        defaultConverterMap.put("line", LineOfCallerConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("C", ClassOfCallerConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("class", ClassOfCallerConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(ClassOfCallerConverter.class.getName(), "class");
 
-        defaultConverterMap.put("F", FileOfCallerConverter.class.getName());
-        defaultConverterMap.put("file", FileOfCallerConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("M", MethodOfCallerConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("method", MethodOfCallerConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(MethodOfCallerConverter.class.getName(), "method");
 
-        defaultConverterMap.put("X", MDCConverter.class.getName());
-        defaultConverterMap.put("mdc", MDCConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("L", LineOfCallerConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("line", LineOfCallerConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(LineOfCallerConverter.class.getName(), "line");
 
-        defaultConverterMap.put("ex", ThrowableProxyConverter.class.getName());
-        defaultConverterMap.put("exception", ThrowableProxyConverter.class.getName());
-        defaultConverterMap.put("rEx", RootCauseFirstThrowableProxyConverter.class.getName());
-        defaultConverterMap.put("rootException", RootCauseFirstThrowableProxyConverter.class.getName());
-        defaultConverterMap.put("throwable", ThrowableProxyConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("F", FileOfCallerConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("file", FileOfCallerConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(FileOfCallerConverter.class.getName(), "file");
 
-        defaultConverterMap.put("xEx", ExtendedThrowableProxyConverter.class.getName());
-        defaultConverterMap.put("xException", ExtendedThrowableProxyConverter.class.getName());
-        defaultConverterMap.put("xThrowable", ExtendedThrowableProxyConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("X", MDCConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("mdc", MDCConverter::new);
 
-        defaultConverterMap.put("nopex", NopThrowableInformationConverter.class.getName());
-        defaultConverterMap.put("nopexception", NopThrowableInformationConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("ex", ThrowableProxyConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("exception", ThrowableProxyConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("rEx", RootCauseFirstThrowableProxyConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("rootException", RootCauseFirstThrowableProxyConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("throwable", ThrowableProxyConverter::new);
 
-        defaultConverterMap.put("cn", ContextNameConverter.class.getName());
-        defaultConverterMap.put("contextName", ContextNameConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("xEx", ExtendedThrowableProxyConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("xException", ExtendedThrowableProxyConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("xThrowable", ExtendedThrowableProxyConverter::new);
 
-        defaultConverterMap.put("caller", CallerDataConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("nopex", NopThrowableInformationConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("nopexception", NopThrowableInformationConverter::new);
 
-        defaultConverterMap.put("marker", MarkerConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("cn", ContextNameConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("contextName", ContextNameConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(ContextNameConverter.class.getName(), "contextName");
 
-        defaultConverterMap.put("property", PropertyConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("caller", CallerDataConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(CallerDataConverter.class.getName(), "caller");
 
-        defaultConverterMap.put("n", LineSeparatorConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("marker", MarkerConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(MarkerConverter.class.getName(), "marker");
 
-        defaultConverterMap.put("black", BlackCompositeConverter.class.getName());
-        defaultConverterMap.put("red", RedCompositeConverter.class.getName());
-        defaultConverterMap.put("green", GreenCompositeConverter.class.getName());
-        defaultConverterMap.put("yellow", YellowCompositeConverter.class.getName());
-        defaultConverterMap.put("blue", BlueCompositeConverter.class.getName());
-        defaultConverterMap.put("magenta", MagentaCompositeConverter.class.getName());
-        defaultConverterMap.put("cyan", CyanCompositeConverter.class.getName());
-        defaultConverterMap.put("white", WhiteCompositeConverter.class.getName());
-        defaultConverterMap.put("gray", GrayCompositeConverter.class.getName());
-        defaultConverterMap.put("boldRed", BoldRedCompositeConverter.class.getName());
-        defaultConverterMap.put("boldGreen", BoldGreenCompositeConverter.class.getName());
-        defaultConverterMap.put("boldYellow", BoldYellowCompositeConverter.class.getName());
-        defaultConverterMap.put("boldBlue", BoldBlueCompositeConverter.class.getName());
-        defaultConverterMap.put("boldMagenta", BoldMagentaCompositeConverter.class.getName());
-        defaultConverterMap.put("boldCyan", BoldCyanCompositeConverter.class.getName());
-        defaultConverterMap.put("boldWhite", BoldWhiteCompositeConverter.class.getName());
-        defaultConverterMap.put("highlight", HighlightingCompositeConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("kvp", KeyValuePairConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(KeyValuePairConverter.class.getName(), "kvp");
 
-        defaultConverterMap.put("lsn", LocalSequenceNumberConverter.class.getName());
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("maskedKvp", MaskedKeyValuePairConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(MaskedKeyValuePairConverter.class.getName(), "maskedKvp");
+
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("property", PropertyConverter::new);
+
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("n", LineSeparatorConverter::new);
+
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("black", BlackCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("red", RedCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("green", GreenCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("yellow", YellowCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("blue", BlueCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("magenta", MagentaCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("cyan", CyanCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("white", WhiteCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("gray", GrayCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("boldRed", BoldRedCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("boldGreen", BoldGreenCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("boldYellow", BoldYellowCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("boldBlue", BoldBlueCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("boldMagenta", BoldMagentaCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("boldCyan", BoldCyanCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("boldWhite", BoldWhiteCompositeConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("highlight", HighlightingCompositeConverter::new);
+
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("lsn", LocalSequenceNumberConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(LocalSequenceNumberConverter.class.getName(), "lsn");
+
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("sn", SequenceNumberConverter::new);
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("sequenceNumber", SequenceNumberConverter::new);
+        CONVERTER_CLASS_TO_KEY_MAP.put(SequenceNumberConverter.class.getName(), "sequenceNumber");
+
+        DEFAULT_CONVERTER_SUPPLIER_MAP.put("prefix", PrefixCompositeConverter::new);
 
     }
 
@@ -130,8 +182,24 @@ public class PatternLayout extends PatternLayoutBase<ILoggingEvent> {
         this.postCompileProcessor = new EnsureExceptionHandling();
     }
 
+    public Map<String, Supplier<DynamicConverter>> getDefaultConverterSupplierMap() {
+        return DEFAULT_CONVERTER_SUPPLIER_MAP;
+    }
+
+    /**
+     * <p>BEWARE: The map of type String,String for mapping conversion words is deprecated.
+     * Use {@link #getDefaultConverterSupplierMap()} instead.</p>
+     *
+     * <p>Existing code such as getDefaultMap().put("k", X.class.getName()) should be replaced by
+     * getDefaultConverterSupplierMap().put("k", X::new) </p>
+     *
+     * <p>Note that values in the map will still be taken into account and processed correctly.</p>
+     *
+     * @return a map of keys and class names
+     */
+    @Deprecated
     public Map<String, String> getDefaultConverterMap() {
-        return defaultConverterMap;
+        return DEFAULT_CONVERTER_MAP;
     }
 
     public String doLayout(ILoggingEvent event) {

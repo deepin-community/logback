@@ -42,14 +42,16 @@ public class OnMarkerEvaluator extends EventEvaluatorBase<ILoggingEvent> {
      */
     public boolean evaluate(ILoggingEvent event) throws NullPointerException, EvaluationException {
 
-        Marker eventsMarker = event.getMarker();
-        if (eventsMarker == null) {
+        List<Marker> markerListInEvent = event.getMarkerList();
+        if (markerListInEvent == null || markerListInEvent.isEmpty()) {
             return false;
         }
 
         for (String markerStr : markerList) {
-            if (eventsMarker.contains(markerStr)) {
-                return true;
+            for (Marker markerInEvent : markerListInEvent) {
+                if (markerInEvent.contains(markerStr)) {
+                    return true;
+                }
             }
         }
         return false;

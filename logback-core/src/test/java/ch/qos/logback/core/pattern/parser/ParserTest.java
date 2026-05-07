@@ -13,20 +13,17 @@
  */
 package ch.qos.logback.core.pattern.parser;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
-
 import java.util.ArrayList;
 import java.util.List;
 
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+
 import ch.qos.logback.core.Context;
 import ch.qos.logback.core.ContextBase;
-import ch.qos.logback.core.spi.ScanException;
-import ch.qos.logback.core.status.StatusChecker;
-import org.junit.Test;
-
 import ch.qos.logback.core.pattern.FormatInfo;
+import ch.qos.logback.core.spi.ScanException;
+import ch.qos.logback.core.status.testUtil.StatusChecker;
 
 public class ParserTest {
 
@@ -35,25 +32,25 @@ public class ParserTest {
 
     @Test
     public void testBasic() throws Exception {
-        Parser p = new Parser("hello");
+        Parser<Object> p = new Parser<>("hello");
         Node t = p.parse();
-        assertEquals(Node.LITERAL, t.getType());
-        assertEquals("hello", t.getValue());
+        Assertions.assertEquals(Node.LITERAL, t.getType());
+        Assertions.assertEquals("hello", t.getValue());
     }
 
     @Test
     public void testKeyword() throws Exception {
 
         {
-            Parser p = new Parser("hello%xyz");
+            Parser<Object> p = new Parser<>("hello%xyz");
             Node t = p.parse();
             Node witness = new Node(Node.LITERAL, "hello");
             witness.next = new SimpleKeywordNode("xyz");
-            assertEquals(witness, t);
+            Assertions.assertEquals(witness, t);
         }
 
         {
-            Parser p = new Parser("hello%xyz{x}");
+            Parser<Object> p = new Parser<>("hello%xyz{x}");
             Node t = p.parse();
             Node witness = new Node(Node.LITERAL, "hello");
             SimpleKeywordNode n = new SimpleKeywordNode("xyz");
@@ -61,14 +58,14 @@ public class ParserTest {
             optionList.add("x");
             n.setOptions(optionList);
             witness.next = n;
-            assertEquals(witness, t);
+            Assertions.assertEquals(witness, t);
         }
     }
 
     @Test
     public void testComposite() throws Exception {
         {
-            Parser p = new Parser("hello%(%child)");
+            Parser<Object> p = new Parser<>("hello%(%child)");
             Node t = p.parse();
 
             Node witness = new Node(Node.LITERAL, "hello");
@@ -80,12 +77,12 @@ public class ParserTest {
             // System.out.println("w:" + witness);
             // System.out.println(t);
 
-            assertEquals(witness, t);
+            Assertions.assertEquals(witness, t);
         }
 
         // System.out.println("testRecursive part 2");
         {
-            Parser p = new Parser("hello%(%child )");
+            Parser<Object> p = new Parser<>("hello%(%child )");
             Node t = p.parse();
 
             Node witness = new Node(Node.LITERAL, "hello");
@@ -94,11 +91,11 @@ public class ParserTest {
             composite.setChildNode(child);
             witness.next = composite;
             child.next = new Node(Node.LITERAL, " ");
-            assertEquals(witness, t);
+            Assertions.assertEquals(witness, t);
         }
 
         {
-            Parser p = new Parser("hello%(%child %h)");
+            Parser<Object> p = new Parser<>("hello%(%child %h)");
             Node t = p.parse();
             Node witness = new Node(Node.LITERAL, "hello");
             CompositeNode composite = new CompositeNode(BARE);
@@ -107,11 +104,11 @@ public class ParserTest {
             child.next = new Node(Node.LITERAL, " ");
             child.next.next = new SimpleKeywordNode("h");
             witness.next = composite;
-            assertEquals(witness, t);
+            Assertions.assertEquals(witness, t);
         }
 
         {
-            Parser p = new Parser("hello%(%child %h) %m");
+            Parser<Object> p = new Parser<>("hello%(%child %h) %m");
             Node t = p.parse();
             Node witness = new Node(Node.LITERAL, "hello");
             CompositeNode composite = new CompositeNode(BARE);
@@ -122,11 +119,11 @@ public class ParserTest {
             witness.next = composite;
             composite.next = new Node(Node.LITERAL, " ");
             composite.next.next = new SimpleKeywordNode("m");
-            assertEquals(witness, t);
+            Assertions.assertEquals(witness, t);
         }
 
         {
-            Parser p = new Parser("hello%( %child \\(%h\\) ) %m");
+            Parser<Object> p = new Parser<>("hello%( %child \\(%h\\) ) %m");
             Node t = p.parse();
             Node witness = new Node(Node.LITERAL, "hello");
             CompositeNode composite = new CompositeNode(BARE);
@@ -140,7 +137,7 @@ public class ParserTest {
             witness.next = composite;
             composite.next = new Node(Node.LITERAL, " ");
             composite.next.next = new SimpleKeywordNode("m");
-            assertEquals(witness, t);
+            Assertions.assertEquals(witness, t);
         }
 
     }
@@ -148,7 +145,7 @@ public class ParserTest {
     @Test
     public void testNested() throws Exception {
         {
-            Parser p = new Parser("%top %(%child%(%h))");
+            Parser<Object> p = new Parser<>("%top %(%child%(%h))");
             Node t = p.parse();
             Node witness = new SimpleKeywordNode("top");
             Node w = witness.next = new Node(Node.LITERAL, " ");
@@ -160,69 +157,69 @@ public class ParserTest {
             child.next = composite;
             composite.setChildNode(new SimpleKeywordNode("h"));
 
-            assertEquals(witness, t);
+            Assertions.assertEquals(witness, t);
         }
     }
 
     @Test
     public void testFormattingInfo() throws Exception {
         {
-            Parser p = new Parser("%45x");
+            Parser<Object> p = new Parser<>("%45x");
             Node t = p.parse();
             FormattingNode witness = new SimpleKeywordNode("x");
             witness.setFormatInfo(new FormatInfo(45, Integer.MAX_VALUE));
-            assertEquals(witness, t);
+            Assertions.assertEquals(witness, t);
         }
         {
-            Parser p = new Parser("%4.5x");
+            Parser<Object> p = new Parser<>("%4.5x");
             Node t = p.parse();
             FormattingNode witness = new SimpleKeywordNode("x");
             witness.setFormatInfo(new FormatInfo(4, 5));
-            assertEquals(witness, t);
+            Assertions.assertEquals(witness, t);
         }
 
         {
-            Parser p = new Parser("%-4.5x");
+            Parser<Object> p = new Parser<>("%-4.5x");
             Node t = p.parse();
             FormattingNode witness = new SimpleKeywordNode("x");
             witness.setFormatInfo(new FormatInfo(4, 5, false, true));
-            assertEquals(witness, t);
+            Assertions.assertEquals(witness, t);
         }
         {
-            Parser p = new Parser("%-4.-5x");
+            Parser<Object> p = new Parser<>("%-4.-5x");
             Node t = p.parse();
             FormattingNode witness = new SimpleKeywordNode("x");
             witness.setFormatInfo(new FormatInfo(4, 5, false, false));
-            assertEquals(witness, t);
+            Assertions.assertEquals(witness, t);
         }
 
         {
-            Parser p = new Parser("%-4.5x %12y");
+            Parser<Object> p = new Parser<>("%-4.5x %12y");
             Node t = p.parse();
             FormattingNode witness = new SimpleKeywordNode("x");
             witness.setFormatInfo(new FormatInfo(4, 5, false, true));
             Node n = witness.next = new Node(Node.LITERAL, " ");
             n = n.next = new SimpleKeywordNode("y");
             ((FormattingNode) n).setFormatInfo(new FormatInfo(12, Integer.MAX_VALUE));
-            assertEquals(witness, t);
+            Assertions.assertEquals(witness, t);
         }
     }
 
     @Test
     public void testOptions0() throws Exception {
-        Parser p = new Parser("%45x{'test '}");
+        Parser<Object> p = new Parser<>("%45x{'test '}");
         Node t = p.parse();
         SimpleKeywordNode witness = new SimpleKeywordNode("x");
         witness.setFormatInfo(new FormatInfo(45, Integer.MAX_VALUE));
         List<String> ol = new ArrayList<String>();
         ol.add("test ");
         witness.setOptions(ol);
-        assertEquals(witness, t);
+        Assertions.assertEquals(witness, t);
     }
 
     @Test
     public void testOptions1() throws Exception {
-        Parser p = new Parser("%45x{a, b}");
+        Parser<Object> p = new Parser<>("%45x{a, b}");
         Node t = p.parse();
         SimpleKeywordNode witness = new SimpleKeywordNode("x");
         witness.setFormatInfo(new FormatInfo(45, Integer.MAX_VALUE));
@@ -230,23 +227,23 @@ public class ParserTest {
         ol.add("a");
         ol.add("b");
         witness.setOptions(ol);
-        assertEquals(witness, t);
+        Assertions.assertEquals(witness, t);
     }
 
     // see http://jira.qos.ch/browse/LBCORE-180
     @Test
     public void keywordGluedToLitteral() throws Exception {
-        Parser p = new Parser("%x{}a");
+        Parser<Object> p = new Parser<>("%x{}a");
         Node t = p.parse();
         SimpleKeywordNode witness = new SimpleKeywordNode("x");
         witness.setOptions(new ArrayList<String>());
         witness.next = new Node(Node.LITERAL, "a");
-        assertEquals(witness, t);
+        Assertions.assertEquals(witness, t);
     }
 
     @Test
     public void testCompositeFormatting() throws Exception {
-        Parser p = new Parser("hello%5(XYZ)");
+        Parser<Object> p = new Parser<>("hello%5(XYZ)");
         Node t = p.parse();
 
         Node witness = new Node(Node.LITERAL, "hello");
@@ -256,16 +253,16 @@ public class ParserTest {
         composite.setChildNode(child);
         witness.next = composite;
 
-        assertEquals(witness, t);
+        Assertions.assertEquals(witness, t);
 
     }
 
     @Test
     public void empty() {
         try {
-            Parser p = new Parser("");
+            Parser<Object> p = new Parser<>("");
             p.parse();
-            fail("");
+            Assertions.fail("");
         } catch (ScanException e) {
 
         }
@@ -274,12 +271,12 @@ public class ParserTest {
     @Test
     public void lbcore193() throws Exception {
         try {
-            Parser p = new Parser("hello%(abc");
+            Parser<Object> p = new Parser<>("hello%(abc");
             p.setContext(context);
-            Node t = p.parse();
-            fail("where the is exception?");
+            p.parse();
+            Assertions.fail("where the is exception?");
         } catch (ScanException ise) {
-            assertEquals("Expecting RIGHT_PARENTHESIS token but got null", ise.getMessage());
+            Assertions.assertEquals("Expecting RIGHT_PARENTHESIS token but got null", ise.getMessage());
         }
         StatusChecker sc = new StatusChecker(context);
         sc.assertContainsMatch("Expecting RIGHT_PARENTHESIS");

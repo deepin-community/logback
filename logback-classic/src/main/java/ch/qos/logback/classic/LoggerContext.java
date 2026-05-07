@@ -1,31 +1,17 @@
 /**
  * Logback: the reliable, generic, fast and flexible logging framework.
  * Copyright (C) 1999-2015, QOS.ch. All rights reserved.
- *
+ * <p>
  * This program and the accompanying materials are dual-licensed under
  * either the terms of the Eclipse Public License v1.0 as published by
  * the Eclipse Foundation
- *
- *   or (per the licensee's choosing)
- *
+ * <p>
+ * or (per the licensee's choosing)
+ * <p>
  * under the terms of the GNU Lesser General Public License version 2.1
  * as published by the Free Software Foundation.
  */
 package ch.qos.logback.classic;
-
-import static ch.qos.logback.core.CoreConstants.EVALUATOR_MAP;
-
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ScheduledFuture;
-
-import org.slf4j.ILoggerFactory;
-import org.slf4j.Marker;
 
 import ch.qos.logback.classic.spi.LoggerComparator;
 import ch.qos.logback.classic.spi.LoggerContextListener;
@@ -37,9 +23,19 @@ import ch.qos.logback.core.ContextBase;
 import ch.qos.logback.core.boolex.EventEvaluator;
 import ch.qos.logback.core.spi.FilterReply;
 import ch.qos.logback.core.spi.LifeCycle;
+import ch.qos.logback.core.spi.SequenceNumberGenerator;
 import ch.qos.logback.core.status.StatusListener;
 import ch.qos.logback.core.status.StatusManager;
 import ch.qos.logback.core.status.WarnStatus;
+import org.slf4j.ILoggerFactory;
+import org.slf4j.Marker;
+import org.slf4j.spi.MDCAdapter;
+
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledFuture;
+
+import static ch.qos.logback.core.CoreConstants.EVALUATOR_MAP;
 
 /**
  * LoggerContext glues many of the logback-classic components together. In
@@ -52,7 +48,9 @@ import ch.qos.logback.core.status.WarnStatus;
  */
 public class LoggerContext extends ContextBase implements ILoggerFactory, LifeCycle {
 
-    /** Default setting of packaging data in stack traces */
+    /**
+     * Default setting of packaging data in stack traces
+     */
     public static final boolean DEFAULT_PACKAGING_DATA = false;
 
     final Logger root;
@@ -65,6 +63,9 @@ public class LoggerContext extends ContextBase implements ILoggerFactory, LifeCy
     private LoggerContextVO loggerContextRemoteView;
     private final TurboFilterList turboFilterList = new TurboFilterList();
     private boolean packagingDataEnabled = DEFAULT_PACKAGING_DATA;
+    SequenceNumberGenerator sequenceNumberGenerator = null; // by default there is no SequenceNumberGenerator
+
+    MDCAdapter mdcAdapter;
 
     private int maxCallerDataDepth = ClassicConstants.DEFAULT_MAX_CALLEDER_DATA_DEPTH;
 
@@ -82,6 +83,10 @@ public class LoggerContext extends ContextBase implements ILoggerFactory, LifeCy
         initEvaluatorMap();
         size = 1;
         this.frameworkPackages = new ArrayList<String>();
+        // In 1.5.7, the stop() method assumes that at some point the context has been started
+        // since earlier versions of logback did not mandate calling the start method
+        // we need to call in the constructor
+        this.start();
     }
 
     void initEvaluatorMap() {
@@ -113,7 +118,7 @@ public class LoggerContext extends ContextBase implements ILoggerFactory, LifeCy
     }
 
     @Override
-    public final Logger getLogger(final String name) {
+    public Logger getLogger(final String name) {
 
         if (name == null) {
             throw new IllegalArgumentException("name argument cannot be null");
@@ -206,39 +211,26 @@ public class LoggerContext extends ContextBase implements ILoggerFactory, LifeCy
         return packagingDataEnabled;
     }
 
-    /**
-     * This method clears all internal properties, except internal status messages,
-     * closes all appenders, removes any turboFilters, fires an OnReset event,
-     * removes all status listeners, removes all context listeners
-     * (except those which are reset resistant).
-     * <p/>
-     * As mentioned above, internal status messages survive resets.
-     */
-    @Override
-    public void reset() {
-        resetCount++;
-        super.reset();
-        initEvaluatorMap();
-        initCollisionMaps();
-        root.recursiveReset();
-        resetTurboFilterList();
-        cancelScheduledTasks();
-        fireOnReset();
-        resetListenersExceptResetResistant();
-        resetStatusListeners();
-    }
+    void cancelScheduledTasks() {
 
-    private void cancelScheduledTasks() {
-        for(ScheduledFuture<?> sf: scheduledFutures) {
-            sf.cancel(false);
+        try {
+            configurationLock.lock();
+
+            for (ScheduledFuture<?> sf : scheduledFutures) {
+                sf.cancel(false);
+            }
+            scheduledFutures.clear();
+        } finally {
+            configurationLock.unlock();
         }
-        scheduledFutures.clear();
     }
 
-    private void resetStatusListeners() {
+    private void resetStatusListenersExceptResetResistant() {
         StatusManager sm = getStatusManager();
         for (StatusListener sl : sm.getCopyOfStatusListenerList()) {
-            sm.remove(sl);
+            if (!sl.isResetResistant()) {
+                sm.remove(sl);
+            }
         }
     }
 
@@ -251,8 +243,8 @@ public class LoggerContext extends ContextBase implements ILoggerFactory, LifeCy
     }
 
     /**
-     * First processPriorToRemoval all registered turbo filters and then clear the registration
-     * list.
+     * First processPriorToRemoval all registered turbo filters and then clear the
+     * registration list.
      */
     public void resetTurboFilterList() {
         for (TurboFilter tf : turboFilterList) {
@@ -279,11 +271,19 @@ public class LoggerContext extends ContextBase implements ILoggerFactory, LifeCy
 
     final FilterReply getTurboFilterChainDecision_2(final Marker marker, final Logger logger, final Level level, final String format, final Object param1,
                     final Object param2, final Throwable t) {
-        if (turboFilterList.size() == 0) {
+        if (turboFilterList.isEmpty()) {
             return FilterReply.NEUTRAL;
         }
         return turboFilterList.getTurboFilterChainDecision(marker, logger, level, format, new Object[] { param1, param2 }, t);
     }
+
+    final FilterReply getTurboFilterChainDecision(final Logger logger, final org.slf4j.event.LoggingEvent slf4jEvent) {
+        if (turboFilterList.isEmpty()) {
+            return FilterReply.NEUTRAL;
+        }
+        return turboFilterList.getTurboFilterChainDecision(logger, slf4jEvent);
+    }
+
 
     // === start listeners ==============================================
     public void addListener(LoggerContextListener listener) {
@@ -339,16 +339,49 @@ public class LoggerContext extends ContextBase implements ILoggerFactory, LifeCy
 
     // === end listeners ==============================================
 
+    @Override
     public void start() {
         super.start();
         fireOnStart();
     }
 
     public void stop() {
-        reset();
-        fireOnStop();
-        resetAllListeners();
-        super.stop();
+        if (!isStarted())
+            return;
+
+        try {
+            configurationLock.lock();
+            if (!isStarted())
+                return;
+
+            reset();
+            fireOnStop();
+            resetAllListeners();
+            super.stop();
+        } finally {
+            configurationLock.unlock();
+        }
+    }
+
+    /**
+     * This method clears all internal properties, except internal status messages,
+     * closes all appenders, removes any turboFilters, fires an OnReset event,
+     * removes all status listeners, removes all context listeners (except those
+     * which are reset resistant).
+     * <p/>
+     * As mentioned above, internal status messages survive resets.
+     */
+    @Override
+    public void reset() {
+        resetCount++;
+        super.reset();
+        initEvaluatorMap();
+        root.recursiveReset();
+        resetTurboFilterList();
+        cancelScheduledTasks();
+        fireOnReset();
+        resetListenersExceptResetResistant();
+        resetStatusListenersExceptResetResistant();
     }
 
     @Override
@@ -365,15 +398,38 @@ public class LoggerContext extends ContextBase implements ILoggerFactory, LifeCy
     }
 
     /**
-     * List of packages considered part of the logging framework such that they are never considered
-     * as callers of the logging framework. This list used to compute the caller for logging events.
+     * List of packages considered part of the logging framework such that they are
+     * never considered as callers of the logging framework. This list used to
+     * compute the caller for logging events.
      * <p/>
-     * To designate package "com.foo" as well as all its subpackages as being part of the logging framework, simply add
-     * "com.foo" to this list.
+     * To designate package "com.foo" as well as all its subpackages as being part
+     * of the logging framework, simply add "com.foo" to this list.
      *
      * @return list of framework packages
      */
     public List<String> getFrameworkPackages() {
         return frameworkPackages;
+    }
+
+    @Override
+    public void setSequenceNumberGenerator(SequenceNumberGenerator sng) {
+        this.sequenceNumberGenerator = sng;
+    }
+
+    @Override
+    public SequenceNumberGenerator getSequenceNumberGenerator() {
+        return sequenceNumberGenerator;
+    }
+
+    public MDCAdapter getMDCAdapter() {
+        return mdcAdapter;
+    }
+
+    public void setMDCAdapter(MDCAdapter anAdapter) {
+        if (this.mdcAdapter != null) {
+            StatusManager sm = getStatusManager();
+            sm.add(new WarnStatus("mdcAdapter being reset a second time", this));
+        }
+        this.mdcAdapter = anAdapter;
     }
 }

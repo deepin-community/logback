@@ -13,13 +13,11 @@
  */
 package ch.qos.logback.core.net.ssl;
 
-import static org.junit.Assert.assertNotNull;
-
 import javax.net.ssl.TrustManagerFactory;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import ch.qos.logback.core.net.ssl.TrustManagerFactoryFactoryBean;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * Unit tests for {@link TrustManagerFactoryFactoryBean}.

@@ -13,22 +13,25 @@
  */
 package ch.qos.logback.core.joran.util;
 
+import ch.qos.logback.core.CoreConstants;
+import ch.qos.logback.core.spi.ContextAware;
+
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.charset.Charset;
 import java.nio.charset.UnsupportedCharsetException;
 
-import ch.qos.logback.core.CoreConstants;
-import ch.qos.logback.core.spi.ContextAware;
+import static ch.qos.logback.core.CoreConstants.NULL_STR;
 
 /**
  * Utility class which can convert string into objects.
+ * 
  * @author Ceki G&uuml;lc&uuml;
  *
  */
-public class StringToObjectConverter {
+public class StringToObjectConverter  {
 
-    private static final Class<?>[] STING_CLASS_PARAMETER = new Class[] { String.class };
+    private static final Class<?>[] STRING_CLASS_PARAMETER = new Class[] { String.class };
 
     static public boolean canBeBuiltFromSimpleString(Class<?> parameterClass) {
         Package p = parameterClass.getPackage();
@@ -50,7 +53,7 @@ public class StringToObjectConverter {
      * Convert <code>val</code> a String parameter to an object of a given type.
      */
     @SuppressWarnings("unchecked")
-    public static Object convertArg(ContextAware ca, String val, Class<?> type) {
+    static public Object convertArg(ContextAware ca, String val, Class<?> type) {
         if (val == null) {
             return null;
         }
@@ -58,13 +61,13 @@ public class StringToObjectConverter {
         if (String.class.isAssignableFrom(type)) {
             return v;
         } else if (Integer.TYPE.isAssignableFrom(type)) {
-            return new Integer(v);
+            return Integer.valueOf(v);
         } else if (Long.TYPE.isAssignableFrom(type)) {
-            return new Long(v);
+            return Long.valueOf(v);
         } else if (Float.TYPE.isAssignableFrom(type)) {
-            return new Float(v);
+            return Float.valueOf(v);
         } else if (Double.TYPE.isAssignableFrom(type)) {
-            return new Double(v);
+            return Double.valueOf(v);
         } else if (Boolean.TYPE.isAssignableFrom(type)) {
             if ("true".equalsIgnoreCase(v)) {
                 return Boolean.TRUE;
@@ -87,6 +90,12 @@ public class StringToObjectConverter {
     }
 
     static private Charset convertToCharset(ContextAware ca, String val) {
+
+        if (NULL_STR.equalsIgnoreCase(val)) {
+            ca.addInfo("Converting the string \"null\" as Charset.defaultCharset()");
+            return Charset.defaultCharset();
+        }
+
         try {
             return Charset.forName(val);
         } catch (UnsupportedCharsetException e) {
@@ -96,9 +105,9 @@ public class StringToObjectConverter {
     }
 
     // returned value may be null and in most cases it is null.
-    public static Method getValueOfMethod(Class<?> type) {
+    static public Method getValueOfMethod(Class<?> type) {
         try {
-            return type.getMethod(CoreConstants.VALUE_OF, STING_CLASS_PARAMETER);
+            return type.getMethod(CoreConstants.VALUE_OF, STRING_CLASS_PARAMETER);
         } catch (NoSuchMethodException e) {
             return null;
         } catch (SecurityException e) {
@@ -106,7 +115,7 @@ public class StringToObjectConverter {
         }
     }
 
-    static private boolean followsTheValueOfConvention(Class<?> parameterClass) {
+    static public boolean followsTheValueOfConvention(Class<?> parameterClass) {
         Method valueOfMethod = getValueOfMethod(parameterClass);
         if (valueOfMethod == null)
             return false;
@@ -117,10 +126,11 @@ public class StringToObjectConverter {
 
     private static Object convertByValueOfMethod(ContextAware ca, Class<?> type, String val) {
         try {
-            Method valueOfMethod = type.getMethod(CoreConstants.VALUE_OF, STING_CLASS_PARAMETER);
+            Method valueOfMethod = type.getMethod(CoreConstants.VALUE_OF, STRING_CLASS_PARAMETER);
             return valueOfMethod.invoke(null, val);
         } catch (Exception e) {
-            ca.addError("Failed to invoke " + CoreConstants.VALUE_OF + "{} method in class [" + type.getName() + "] with value [" + val + "]");
+            ca.addError("Failed to invoke " + CoreConstants.VALUE_OF + "{} method in class [" + type.getName()
+                    + "] with value [" + val + "]");
             return null;
         }
     }

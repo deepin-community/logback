@@ -15,8 +15,6 @@ package ch.qos.logback.core.util;
 
 import java.io.IOException;
 import java.net.URL;
-import java.security.AccessController;
-import java.security.PrivilegedAction;
 import java.util.Enumeration;
 import java.util.Set;
 import java.util.HashSet;
@@ -33,7 +31,6 @@ public class Loader {
 
     private static boolean ignoreTCL = false;
     public static final String IGNORE_TCL_PROPERTY_NAME = "logback.ignoreTCL";
-    private static boolean HAS_GET_CLASS_LOADER_PERMISSION = false;
 
     static {
         String ignoreTCLProp = OptionHelper.getSystemProperty(IGNORE_TCL_PROPERTY_NAME, null);
@@ -41,31 +38,31 @@ public class Loader {
         if (ignoreTCLProp != null) {
             ignoreTCL = OptionHelper.toBoolean(ignoreTCLProp, true);
         }
-
-        HAS_GET_CLASS_LOADER_PERMISSION = AccessController.doPrivileged(new PrivilegedAction<Boolean>() {
-            public Boolean run() {
-                try {
-                    AccessController.checkPermission(new RuntimePermission("getClassLoader"));
-                    return true;
-                } catch (SecurityException e) {
-                    // Using SecurityException instead of AccessControlException.
-                    // See bug LOGBACK-760.
-                    return false;
-                }
-            }
-        });
     }
 
     /**
-     * Compute the number of occurrences a resource can be found by a class
-     * loader.
+     * This method is used to sanitize the <code>cl</code> argument in case it is null.
+     *
+     * @param cl a class loader, may be null
+     * @return the system class loader if the <code>cl</code> argument is null, return <code>cl</code> otherwise.
+     *
+     * @since 1.4.12
+     */
+    public static ClassLoader systemClassloaderIfNull(ClassLoader cl) {
+        if(cl == null)
+            return ClassLoader.getSystemClassLoader();
+        else
+            return cl;
+    }
+
+    /**
+     * Compute the number of occurrences a resource can be found by a class loader.
      *
      * @param resource
      * @param classLoader
      * @return
      * @throws IOException
      */
-
     public static Set<URL> getResources(String resource, ClassLoader classLoader) throws IOException {
         // See LBCLASSIC-159
         Set<URL> urlSet = new HashSet<URL>();
@@ -108,8 +105,7 @@ public class Loader {
 
     /**
      * Get the Thread Context Loader which is a JDK 1.2 feature. If we are running
-     * under JDK 1.1 or anything else goes wrong the method returns
-     * <code>null<code>.
+     * under JDK 1.1 or anything else goes wrong the method returns {@code null}.
      */
     public static ClassLoader getTCL() {
         return Thread.currentThread().getContextClassLoader();
@@ -135,36 +131,33 @@ public class Loader {
     }
 
     /**
-     * Returns the class loader of clazz in an access privileged section.
+     * Check whether a given class is loadable by the class loader that loaded the context parameter.
      *
-     * @param clazz
-     * @return
+     * @param className the class to check for availability
+     * @param context the context object used to find the class loader
+     * @return true if className is available, false otherwise
+     * @since 1.5.18
      */
-    public static ClassLoader getClassLoaderAsPrivileged(final Class<?> clazz) {
-        if (!HAS_GET_CLASS_LOADER_PERMISSION)
-            return null;
-        else
-            return AccessController.doPrivileged(new PrivilegedAction<ClassLoader>() {
-                public ClassLoader run() {
-                    return clazz.getClassLoader();
-                }
-            });
+    public static boolean isClassLoadable(String className, Context context) {
+        try {
+            Class<?> aClass = Loader.loadClass(className, context);
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
     }
 
+
     /**
-     * Return the class loader which loaded the class passed as argument. Return
-     * the system class loader if appropriate.
+     * Return the class loader which loaded the class passed as argument. Return the
+     * system class loader if the class loader of 'clazz' argument is null.
      *
      * @param clazz
      * @return
      */
     public static ClassLoader getClassLoaderOfClass(final Class<?> clazz) {
         ClassLoader cl = clazz.getClassLoader();
-        if (cl == null) {
-            return ClassLoader.getSystemClassLoader();
-        } else {
-            return cl;
-        }
+        return systemClassloaderIfNull(cl);
     }
 
     /**

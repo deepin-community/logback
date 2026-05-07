@@ -13,45 +13,74 @@
  */
 package ch.qos.logback.classic;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-
-import org.junit.Before;
-import org.junit.Test;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.turbo.MDCFilter;
+import ch.qos.logback.classic.turbo.MarkerFilter;
+import ch.qos.logback.classic.turbo.TurboFilter;
+import ch.qos.logback.core.read.ListAppender;
+import ch.qos.logback.core.spi.FilterReply;
+import ch.qos.logback.core.testUtil.RandomUtil;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.slf4j.Marker;
 import org.slf4j.MarkerFactory;
 
-import ch.qos.logback.classic.turbo.MarkerFilter;
-import ch.qos.logback.classic.turbo.TurboFilter;
-import ch.qos.logback.core.spi.FilterReply;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class TurboFilteringInLoggerTest {
 
     static final String BLUE = "BLUE";
-    LoggerContext context;
+    LoggerContext loggerContext;
     Logger logger;
     Marker blueMarker = MarkerFactory.getMarker(BLUE);
 
-    @Before
+    int diff = RandomUtil.getPositiveInt();
+    String key = "tfiolKey" + diff;
+    String value = "val" + diff;
+
+    ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+
+
+    @BeforeEach
     public void setUp() throws Exception {
-        context = new LoggerContext();
-        context.setName("test");
-        context.start();
-        logger = context.getLogger(TurboFilteringInLoggerTest.class);
+        loggerContext = new LoggerContext();
+        loggerContext.setName("test");
+        loggerContext.start();
+        logger = loggerContext.getLogger(TurboFilteringInLoggerTest.class);
+
+        Logger root = loggerContext.getLogger(Logger.ROOT_LOGGER_NAME);
+        root.setLevel(Level.ERROR);
+        listAppender.start();
+        root.addAppender(listAppender);
+
     }
 
-    private void addYesFilter() {
+    private CountingMDCFilter addMDCFilter() {
+        CountingMDCFilter countingMDCFilter = new CountingMDCFilter();
+        countingMDCFilter.setOnMatch("ACCEPT");
+        countingMDCFilter.setOnMismatch("DENY");
+        countingMDCFilter.setMDCKey(key);
+        countingMDCFilter.setValue(value);
+        countingMDCFilter.start();
+        loggerContext.addTurboFilter(countingMDCFilter);
+        return  countingMDCFilter;
+    }
+    private YesFilter addYesFilter() {
         YesFilter filter = new YesFilter();
         filter.start();
-        context.addTurboFilter(filter);
+        loggerContext.addTurboFilter(filter);
+        return filter;
     }
 
-    private void addNoFilter() {
+    private NoFilter addNoFilter() {
         NoFilter filter = new NoFilter();
         filter.start();
-        context.addTurboFilter(filter);
+        loggerContext.addTurboFilter(filter);
+        return filter;
     }
 
     private void addAcceptBLUEFilter() {
@@ -59,7 +88,7 @@ public class TurboFilteringInLoggerTest {
         filter.setMarker(BLUE);
         filter.setOnMatch("ACCEPT");
         filter.start();
-        context.addTurboFilter(filter);
+        loggerContext.addTurboFilter(filter);
     }
 
     private void addDenyBLUEFilter() {
@@ -67,7 +96,7 @@ public class TurboFilteringInLoggerTest {
         filter.setMarker(BLUE);
         filter.setOnMatch("DENY");
         filter.start();
-        context.addTurboFilter(filter);
+        loggerContext.addTurboFilter(filter);
     }
 
     @Test
@@ -79,16 +108,22 @@ public class TurboFilteringInLoggerTest {
 
     @Test
     public void testIsInfoEnabledWithYesFilter() {
-        addYesFilter();
+        YesFilter filter = addYesFilter();
         logger.setLevel(Level.WARN);
-        assertTrue(logger.isInfoEnabled());
+        assertTrue(logger.isInfoEnabled()); // count+=1
+        logger.info("testIsInfoEnabledWithYesFilter1"); // count+=1
+        logger.atInfo().log("testIsInfoEnabledWithYesFilter2"); // count+=2
+        assertEquals(2, listAppender.list.size());
+        assertEquals(4, filter.count);
     }
 
     @Test
     public void testIsWarnEnabledWithYesFilter() {
-        addYesFilter();
+        YesFilter filter = addYesFilter();
         logger.setLevel(Level.ERROR);
-        assertTrue(logger.isWarnEnabled());
+        assertTrue(logger.isWarnEnabled());  // count+=1
+        assertEquals(1, filter.count);
+
     }
 
     @Test
@@ -157,23 +192,48 @@ public class TurboFilteringInLoggerTest {
     @Test
     public void testLoggingContextReset() {
         addYesFilter();
-        assertNotNull(context.getTurboFilterList().get(0));
-        context.reset();
-        assertEquals(0, context.getTurboFilterList().size());
+        assertNotNull(loggerContext.getTurboFilterList().get(0));
+        loggerContext.reset();
+        assertEquals(0, loggerContext.getTurboFilterList().size());
     }
 
+    @Test
+    public void fluentAPI() {
+        CountingMDCFilter countingMDCFilter = addMDCFilter();
+        Logger logger = loggerContext.getLogger(this.getClass());
+        logger.atDebug().log("hello 1"); // count+=1
+        assertEquals(0, listAppender.list.size());
+        MDC.put(key, value);
+        logger.atDebug().log("hello 2");  // count+=2
+        assertEquals(1, listAppender.list.size());
+        assertEquals(3, countingMDCFilter.count);
+    }
 }
 
 class YesFilter extends TurboFilter {
+    int count = 0;
     @Override
     public FilterReply decide(Marker marker, Logger logger, Level level, String format, Object[] params, Throwable t) {
+        count++;
         return FilterReply.ACCEPT;
     }
 }
 
 class NoFilter extends TurboFilter {
+    int count = 0;
     @Override
     public FilterReply decide(Marker marker, Logger logger, Level level, String format, Object[] params, Throwable t) {
+        count++;
         return FilterReply.DENY;
+    }
+}
+
+
+class CountingMDCFilter extends MDCFilter {
+    int count = 0;
+    @Override
+    public FilterReply decide(Marker marker, Logger logger, Level level, String format, Object[] params, Throwable t) {
+        count++;
+        return super.decide(marker, logger, level, format, params, t);
     }
 }

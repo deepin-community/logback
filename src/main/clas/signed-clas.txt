@@ -32,7 +32,7 @@ Gregory A. Denton        WA, USA               2013-05-02
 Mikhail Mazursky         Bashkortostan,Russia  2013-10-02
 Marvin B. Lillehaug      Trondheim, Norway     2014-01-20
 Chetan Mehrotra          Uttar Pradesh, India  2014-02-04
-Eric Dahl                NE, US                2014-02-04
+Eric Dahl                NE, USA               2014-02-04
 Adam Gent                MA, USA               2014-04-01
 Sebastian Groebler       Berlin, Germany       2014-07-17
 Alexander Dorokhine      CA, USA               2014-12-07
@@ -47,12 +47,22 @@ David Roberge            Maine, USA            2016-02-14
 Adam Batkin              Connecticut, USA      2016-02-14
 Ville Koskela            Washington, USA       2016-02-19
 Vedran Pavic             Croatia               2016-02-23
-Max Urech                AG, Swizerland        2016-03-17
+Max Urech                AG, Switzerland       2016-03-17
 Kenneth Gendron          CA, USA               2016-04-01
 Espen A. Fossen          Norway                2016-04-07
 Scott Babcock            WA, USA               2016-12-22
 Olivier Bourgain         France                2017-01-31
 Nicolas Maupu            France                2017-01-31
+Friso Vrolijken          Netherlands           2017-02-15
+Jan Engehausen           ZH, Switzerland       2017-07-07
+Christian Lorenz         Berlin, Germany       2017-11-28
+Federico Fissore         Reano, Italy          2019-02-18
+Wessel van Norel         Netherlands           2019-08-12
+Alexandre Dutra          France                2019-10-10
+Nicolai Parlog           Karlsruhe,Germany     2019-11-25
+Antonio Tomac            Zagreb, Croatia       2020-08-11 
+Matthias Kiefer          Hagenbacj, Germany    2024-01-14
+Duncan Jauncey           Hertford, UK          2026-01-15
 
 Justification for CLAs
 ----------------------
@@ -80,10 +90,11 @@ been performed (due diligence).
 
 A more detailed discussion of CLAs can be found at [2].
 
-BTW, the CLA can be sent to Ceki directly by email. A scanned copy on
-two separate pages is fine but please make sure that the images render
-reasonably well when printed on a laser printer. Images taken by
-cellphone cameras often render as a large gray smudge when printed.
+BTW, the CLA can be sent to Ceki directly by email (ceki at qos.ch). A
+scanned copy on two separate pages is fine but please make sure that
+the images render reasonably well when printed on a laser
+printer. Images taken by cellphone cameras often render as a large
+gray smudge when printed.
 
 [1] http://logback.qos.ch/cla.txt
 [2] http://www.oss-watch.ac.uk/resources/cla.xml

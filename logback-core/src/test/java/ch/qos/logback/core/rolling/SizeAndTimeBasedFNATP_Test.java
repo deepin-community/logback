@@ -13,25 +13,35 @@
  */
 package ch.qos.logback.core.rolling;
 
-import static org.junit.Assert.assertFalse;
-
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.Date;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
+import java.util.function.UnaryOperator;
 
-import org.junit.Before;
-import org.junit.Test;
+import ch.qos.logback.core.CoreConstants;
+import ch.qos.logback.core.rolling.testUtil.ParentScaffoldingForRollingTests;
+import ch.qos.logback.core.util.CachingDateFormatter;
+import ch.qos.logback.core.util.Duration;
+import ch.qos.logback.core.util.StatusPrinter;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import ch.qos.logback.core.encoder.EchoEncoder;
+import ch.qos.logback.core.rolling.testUtil.ScaffoldingForRollingTests;
 import ch.qos.logback.core.status.InfoStatus;
-import ch.qos.logback.core.status.StatusChecker;
 import ch.qos.logback.core.status.StatusManager;
+import ch.qos.logback.core.status.testUtil.StatusChecker;
 import ch.qos.logback.core.util.FileSize;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
 public class SizeAndTimeBasedFNATP_Test extends ScaffoldingForRollingTests {
-    private SizeAndTimeBasedFNATP<Object> sizeAndTimeBasedFNATP = null;
+    private SizeAndTimeBasedFileNamingAndTriggeringPolicy<Object> sizeAndTimeBasedFNATP = null;
     private RollingFileAppender<Object> rfa1 = new RollingFileAppender<Object>();
     private TimeBasedRollingPolicy<Object> tbrp1 = new TimeBasedRollingPolicy<Object>();
     private RollingFileAppender<Object> rfa2 = new RollingFileAppender<Object>();
@@ -42,7 +52,7 @@ public class SizeAndTimeBasedFNATP_Test extends ScaffoldingForRollingTests {
     int fileIndexCounter = 0;
     int sizeThreshold = 0;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         super.setUp();
     }
@@ -55,9 +65,11 @@ public class SizeAndTimeBasedFNATP_Test extends ScaffoldingForRollingTests {
         }
     }
 
-    private void initPolicies(RollingFileAppender<Object> rfa, TimeBasedRollingPolicy<Object> tbrp, String filenamePattern, int sizeThreshold, long givenTime,
-                    long lastCheck) {
-        sizeAndTimeBasedFNATP = new SizeAndTimeBasedFNATP<Object>();
+    private void initPolicies(RollingFileAppender<Object> rfa, TimeBasedRollingPolicy<Object> tbrp,
+            String filenamePattern, int sizeThreshold, long givenTime, long lastCheck) {
+        sizeAndTimeBasedFNATP = new SizeAndTimeBasedFileNamingAndTriggeringPolicy<Object>();
+        sizeAndTimeBasedFNATP.setContext(context);
+        sizeAndTimeBasedFNATP.setCheckIncrement(Duration.buildByMilliseconds(10));
         tbrp.setContext(context);
         sizeAndTimeBasedFNATP.setMaxFileSize(new FileSize(sizeThreshold));
         tbrp.setTimeBasedFileNamingAndTriggeringPolicy(sizeAndTimeBasedFNATP);
@@ -69,31 +81,38 @@ public class SizeAndTimeBasedFNATP_Test extends ScaffoldingForRollingTests {
         rfa.start();
     }
 
-    private void addExpectedFileNamedIfItsTime(String randomOutputDir, String testId, String msg, String compressionSuffix) {
+    private void addExpectedFileNamedIfItsTime(String randomOutputDir, String testId, String msg,
+            String compressionSuffix) {
         fileSize = fileSize + msg.getBytes().length;
         if (passThresholdTime(nextRolloverThreshold)) {
             fileIndexCounter = 0;
             fileSize = 0;
-            addExpectedFileName_ByFileIndexCounter(randomOutputDir, testId, getMillisOfCurrentPeriodsStart(), fileIndexCounter, compressionSuffix);
+            addExpectedFileName_ByFileIndexCounter(randomOutputDir, testId, getMillisOfCurrentPeriodsStart(),
+                    fileIndexCounter, compressionSuffix);
             recomputeRolloverThreshold(currentTime);
             return;
         }
 
         // windows can delay file size changes, so we only allow for fileIndexCounter 0
         if ((fileIndexCounter == 0) && fileSize > sizeThreshold) {
-            addExpectedFileName_ByFileIndexCounter(randomOutputDir, testId, getMillisOfCurrentPeriodsStart(), fileIndexCounter, compressionSuffix);
+            addExpectedFileName_ByFileIndexCounter(randomOutputDir, testId, getMillisOfCurrentPeriodsStart(),
+                    fileIndexCounter, compressionSuffix);
             fileIndexCounter = fileIndexCounter + 1;
             fileSize = 0;
         }
     }
 
-    void generic(String testId, String stem, boolean withSecondPhase, String compressionSuffix) throws IOException, InterruptedException, ExecutionException {
-        String file = (stem != null) ? randomOutputDir + stem : null;
+    void generic(String testId, UnaryOperator<String> filenameFunction, boolean withSecondPhase,
+            String compressionSuffix) throws IOException, InterruptedException, ExecutionException {
+        String file = filenameFunction.apply(testId);
         initRollingFileAppender(rfa1, file);
         sizeThreshold = 300;
 
-        initPolicies(rfa1, tbrp1, randomOutputDir + testId + "-%d{" + DATE_PATTERN_WITH_SECONDS + "}-%i.txt" + compressionSuffix, sizeThreshold, currentTime, 0);
-        addExpectedFileName_ByFileIndexCounter(randomOutputDir, testId, getMillisOfCurrentPeriodsStart(), fileIndexCounter, compressionSuffix);
+        initPolicies(rfa1, tbrp1,
+                randomOutputDir + testId + "-%d{" + DATE_PATTERN_WITH_SECONDS + "}-%i.txt" + compressionSuffix,
+                sizeThreshold, currentTime, 0);
+        addExpectedFileName_ByFileIndexCounter(randomOutputDir, testId, getMillisOfCurrentPeriodsStart(),
+                fileIndexCounter, compressionSuffix);
         incCurrentTime(100);
         tbrp1.timeBasedFileNamingAndTriggeringPolicy.setCurrentTime(currentTime);
         int runLength = 100;
@@ -110,27 +129,29 @@ public class SizeAndTimeBasedFNATP_Test extends ScaffoldingForRollingTests {
         }
 
         if (withSecondPhase) {
-            secondPhase(testId, file, stem, compressionSuffix, runLength, prefix);
+            secondPhase(testId, filenameFunction, compressionSuffix, runLength, prefix);
             runLength = runLength * 2;
         }
 
-        if (stem != null)
-            massageExpectedFilesToCorresponToCurrentTarget(file, true);
+        if (file != null)
+            massageExpectedFilesToCorresponToCurrentTarget(testId, this::testId2FileName);
 
         Thread.yield();
         // wait for compression to finish
         waitForJobsToComplete();
 
-        // StatusPrinter.print(context);
+        //StatusPrinter.print(context);
         existenceCheck(expectedFilenameList);
         sortedContentCheck(randomOutputDir, runLength, prefix);
     }
 
-    void secondPhase(String testId, String file, String stem, String compressionSuffix, int runLength, String prefix) {
+    void secondPhase(String testId, UnaryOperator<String> filenameFunction, String compressionSuffix, int runLength,
+            String prefix) {
         rfa1.stop();
 
-        if (stem != null) {
-            File f = new File(file);
+        String filename = filenameFunction.apply(testId);
+        if (filename != null) {
+            File f = new File(filename);
             f.setLastModified(currentTime);
         }
 
@@ -138,8 +159,10 @@ public class SizeAndTimeBasedFNATP_Test extends ScaffoldingForRollingTests {
         sm.add(new InfoStatus("Time when rfa1 is stopped: " + new Date(currentTime), this));
         sm.add(new InfoStatus("currentTime%1000=" + (currentTime % 1000), this));
 
-        initRollingFileAppender(rfa2, file);
-        initPolicies(rfa2, tbrp2, randomOutputDir + testId + "-%d{" + DATE_PATTERN_WITH_SECONDS + "}-%i.txt" + compressionSuffix, sizeThreshold, currentTime, 0);
+        initRollingFileAppender(rfa2, filename);
+        initPolicies(rfa2, tbrp2,
+                randomOutputDir + testId + "-%d{" + DATE_PATTERN_WITH_SECONDS + "}-%i.txt" + compressionSuffix,
+                sizeThreshold, currentTime, 0);
 
         for (int i = runLength; i < runLength * 2; i++) {
             incCurrentTime(100);
@@ -156,37 +179,37 @@ public class SizeAndTimeBasedFNATP_Test extends ScaffoldingForRollingTests {
 
     @Test
     public void noCompression_FileSet_NoRestart_1() throws InterruptedException, ExecutionException, IOException {
-        generic("test1", "toto.log", FIRST_PHASE_ONLY, DEFAULT_COMPRESSION_SUFFIX);
+        generic("test1", this::testId2FileName, FIRST_PHASE_ONLY, DEFAULT_COMPRESSION_SUFFIX);
     }
 
     @Test
     public void noCompression_FileBlank_NoRestart_2() throws Exception {
-        generic("test2", null, FIRST_PHASE_ONLY, DEFAULT_COMPRESSION_SUFFIX);
+        generic("test2", this::nullFileName, FIRST_PHASE_ONLY, DEFAULT_COMPRESSION_SUFFIX);
     }
 
     @Test
     public void noCompression_FileBlank_WithStopStart_3() throws Exception {
-        generic("test3", null, WITH_SECOND_PHASE, DEFAULT_COMPRESSION_SUFFIX); 
+        generic("test3", this::nullFileName, WITH_SECOND_PHASE, DEFAULT_COMPRESSION_SUFFIX);
     }
 
     @Test
     public void noCompression_FileSet_WithStopStart_4() throws Exception {
-        generic("test4", "test4.log", WITH_SECOND_PHASE, DEFAULT_COMPRESSION_SUFFIX);
+        generic("test4", this::testId2FileName, WITH_SECOND_PHASE, DEFAULT_COMPRESSION_SUFFIX);
     }
 
     @Test
     public void withGZCompression_FileSet_NoRestart_5() throws Exception {
-        generic("test5", "toto.log", FIRST_PHASE_ONLY, ".gz");
+        generic("test5", this::testId2FileName, FIRST_PHASE_ONLY, ".gz");
     }
 
     @Test
     public void withGZCompression_FileBlank_NoRestart_6() throws Exception {
-        generic("test6", null, FIRST_PHASE_ONLY, ".gz");
+        generic("test6", this::nullFileName, FIRST_PHASE_ONLY, ".gz");
     }
 
     @Test
     public void withZipCompression_FileSet_NoRestart_7() throws Exception {
-        generic("test7", "toto.log", FIRST_PHASE_ONLY, ".zip");
+        generic("test7", this::testId2FileName, FIRST_PHASE_ONLY, ".zip");
         List<String> zipFiles = filterElementsInListBySuffix(".zip");
         checkZipEntryMatchesZipFilename(zipFiles);
     }
@@ -200,7 +223,9 @@ public class SizeAndTimeBasedFNATP_Test extends ScaffoldingForRollingTests {
         String file = (stem != null) ? randomOutputDir + stem : null;
         initRollingFileAppender(rfa1, file);
         sizeThreshold = 300;
-        initPolicies(rfa1, tbrp1, randomOutputDir + testId + "-%d{" + DATE_PATTERN_WITH_SECONDS + "}.txt" + compressionSuffix, sizeThreshold, currentTime, 0);
+        initPolicies(rfa1, tbrp1,
+                randomOutputDir + testId + "-%d{" + DATE_PATTERN_WITH_SECONDS + "}.txt" + compressionSuffix,
+                sizeThreshold, currentTime, 0);
 
         // StatusPrinter.print(context);
         assertFalse(rfa1.isStarted());
@@ -217,12 +242,60 @@ public class SizeAndTimeBasedFNATP_Test extends ScaffoldingForRollingTests {
         String file = (stem != null) ? randomOutputDir + stem : null;
         initRollingFileAppender(rfa1, file);
         sizeThreshold = 300;
-        initPolicies(rfa1, tbrp1, randomOutputDir + testId + "-%d{EE}.txt" + compressionSuffix, sizeThreshold, currentTime, 0);
+        initPolicies(rfa1, tbrp1, randomOutputDir + testId + "-%d{EE}.txt" + compressionSuffix, sizeThreshold,
+                currentTime, 0);
 
         // StatusPrinter.print(context);
         assertFalse(rfa1.isStarted());
         StatusChecker checker = new StatusChecker(context);
         checker.assertContainsMatch("The date format in FileNamePattern");
+    }
+
+    @Test
+    public void checkInitialFileSize_withFile() throws IOException {
+        String stem = "foo.log";
+        String testId = "checkDateCollision";
+        String fixedContent = "Hello world";
+        byte[] fixedContentBytes = fixedContent.getBytes();
+
+        String fileProperty = randomOutputDir + stem;
+        Files.createDirectories(Paths.get(randomOutputDir));
+        Files.write(Paths.get(fileProperty), fixedContentBytes);
+
+        initRollingFileAppender(rfa1, fileProperty);
+        sizeThreshold = 300;
+        initPolicies(rfa1, tbrp1, randomOutputDir + testId + "-%d-%i.txt", sizeThreshold,
+                        currentTime, 0);
+
+        //StatusPrinter.print(context);
+
+        assertEquals(fixedContentBytes.length, tbrp1.getLengthCounter().getLength());
+    }
+
+
+    @Test
+    public void checkInitialFileSize_withoutFile() throws IOException {
+        String testId = "checkInitialFileSize_withoutFile";
+        String fixedContent = "Hello world";
+        byte[] fixedContentBytes = fixedContent.getBytes();
+
+
+        CachingDateFormatter cdf = new CachingDateFormatter(CoreConstants.DAILY_DATE_PATTERN);
+        String nowString = cdf.format(currentTime);
+        String pathToFirstFile = randomOutputDir + testId + "-"+nowString+"-0.txt";
+
+        Files.createDirectories(Paths.get(randomOutputDir));
+        Files.write(Paths.get(pathToFirstFile), fixedContentBytes);
+
+
+        initRollingFileAppender(rfa1, null);
+        sizeThreshold = 300;
+        initPolicies(rfa1, tbrp1, randomOutputDir + testId + "-%d-%i.txt", sizeThreshold,
+                        currentTime, 0);
+
+        StatusPrinter.print(context);
+
+        assertEquals(fixedContentBytes.length, tbrp1.getLengthCounter().getLength());
     }
 
     // @Test
@@ -231,8 +304,10 @@ public class SizeAndTimeBasedFNATP_Test extends ScaffoldingForRollingTests {
     // int maxHistory = 10;
     // initRollingFileAppender(rfa1, randomOutputDir + "~" + testId);
     // sizeThreshold = 50;
-    // System.out.println("testHistoryAsFileCount started on "+new Date(currentTime));
-    // initPolicies(rfa1, tbrp1, randomOutputDir + testId + "-%d{" + DATE_PATTERN_WITH_SECONDS + "}-%i.txt",
+    // System.out.println("testHistoryAsFileCount started on "+new
+    // Date(currentTime));
+    // initPolicies(rfa1, tbrp1, randomOutputDir + testId + "-%d{" +
+    // DATE_PATTERN_WITH_SECONDS + "}-%i.txt",
     // sizeThreshold, currentTime, 0, maxHistory, true);
     //
     // incCurrentTime(100);

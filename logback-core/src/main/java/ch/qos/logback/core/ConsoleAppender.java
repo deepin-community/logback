@@ -14,19 +14,27 @@
 package ch.qos.logback.core;
 
 import java.io.OutputStream;
+import java.io.PrintStream;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Arrays;
+import java.util.NoSuchElementException;
+import java.util.Optional;
 
 import ch.qos.logback.core.joran.spi.ConsoleTarget;
 import ch.qos.logback.core.status.Status;
 import ch.qos.logback.core.status.WarnStatus;
-import ch.qos.logback.core.util.EnvUtil;
-import ch.qos.logback.core.util.OptionHelper;
+import ch.qos.logback.core.util.Loader;
+import ch.qos.logback.core.util.ReentryGuard;
+import ch.qos.logback.core.util.ReentryGuardFactory;
 
 /**
  * ConsoleAppender appends log events to <code>System.out</code> or
  * <code>System.err</code> using a layout specified by the user. The default
  * target is <code>System.out</code>.
- * <p/>
+ * <p>
+ * &nbsp;
+ * </p>
  * For more information about this appender, please refer to the online manual
  * at http://logback.qos.ch/manual/appenders.html#ConsoleAppender
  *
@@ -40,7 +48,15 @@ public class ConsoleAppender<E> extends OutputStreamAppender<E> {
     protected ConsoleTarget target = ConsoleTarget.SystemOut;
     protected boolean withJansi = false;
 
-    private final static String WindowsAnsiOutputStream_CLASS_NAME = "org.fusesource.jansi.WindowsAnsiOutputStream";
+    private final static String AnsiConsole_CLASS_NAME = "org.fusesource.jansi.AnsiConsole";
+    private final static String JANSI2_OUT_METHOD_NAME = "out";
+    private final static String JANSI2_ERR_METHOD_NAME = "err";
+    private final static String WRAP_SYSTEM_OUT_METHOD_NAME = "wrapSystemOut";
+    private final static String WRAP_SYSTEM_ERR_METHOD_NAME = "wrapSystemErr";
+    private final static String SYSTEM_INSTALL_METHOD_NAME = "systemInstall";
+    private final static Class<?>[] ARGUMENT_TYPES = { PrintStream.class };
+
+    private final static String CONSOLE_APPENDER_WARNING_URL = CoreConstants.CODES_URL+"#slowConsole";
 
     /**
      * Sets the value of the <b>Target</b> option. Recognized values are
@@ -56,9 +72,9 @@ public class ConsoleAppender<E> extends OutputStreamAppender<E> {
     }
 
     /**
-     * Returns the current value of the <b>target</b> property. The default value
-     * of the option is "System.out".
-     * <p/>
+     * Returns the current value of the <b>target</b> property. The default value of
+     * the option is "System.out".
+     * <p>
      * See also {@link #setTarget}.
      */
     public String getTarget() {
@@ -66,45 +82,92 @@ public class ConsoleAppender<E> extends OutputStreamAppender<E> {
     }
 
     private void targetWarn(String val) {
-        Status status = new WarnStatus("[" + val + "] should be one of " + Arrays.toString(ConsoleTarget.values()), this);
+        Status status = new WarnStatus("[" + val + "] should be one of " + Arrays.toString(ConsoleTarget.values()),
+                this);
         status.add(new WarnStatus("Using previously set target, System.out by default.", this));
         addStatus(status);
     }
 
     @Override
     public void start() {
+        addInfo("NOTE: Writing to the console can be slow. Try to avoid logging to the ");
+        addInfo("console in production environments, especially in high volume systems.");
+        addInfo("See also "+CONSOLE_APPENDER_WARNING_URL);
         OutputStream targetStream = target.getStream();
-        // enable jansi only on Windows and only if withJansi set to true
-        if (EnvUtil.isWindows() && withJansi) {
-            targetStream = getTargetStreamForWindows(targetStream);
+        // enable jansi only if withJansi set to true
+        if (withJansi) {
+            targetStream = wrapWithJansi(targetStream);
         }
         setOutputStream(targetStream);
         super.start();
     }
 
-    private OutputStream getTargetStreamForWindows(OutputStream targetStream) {
+    /**
+     * Create a ThreadLocal ReentryGuard to prevent recursive appender invocations.
+     * @return a ReentryGuard instance of type {@link ReentryGuardFactory.GuardType#THREAD_LOCAL THREAD_LOCAL}.
+     */
+    protected ReentryGuard buildReentryGuard() {
+        return ReentryGuardFactory.makeGuard(ReentryGuardFactory.GuardType.THREAD_LOCAL);
+    }
+
+    private OutputStream wrapWithJansi(OutputStream targetStream) {
         try {
-            addInfo("Enabling JANSI WindowsAnsiOutputStream for the console.");
-            Object windowsAnsiOutputStream = OptionHelper.instantiateByClassNameAndParameter(WindowsAnsiOutputStream_CLASS_NAME, Object.class, context,
-                            OutputStream.class, targetStream);
-            return (OutputStream) windowsAnsiOutputStream;
+            addInfo("Enabling JANSI AnsiPrintStream for the console.");
+            ClassLoader classLoader = Loader.getClassLoaderOfObject(context);
+            Class<?> classObj = classLoader.loadClass(AnsiConsole_CLASS_NAME);
+
+            Method systemInstallMethod  = classObj.getMethod(SYSTEM_INSTALL_METHOD_NAME);
+            if(systemInstallMethod != null) {
+                systemInstallMethod.invoke(null);
+            }
+
+//            final Optional<Method> optSystemInstallMethod = Arrays.stream(classObj.getMethods())
+//                            .filter(m -> m.getName().equals(SYSTEM_INSTALL_METHOD_NAME))
+//                            .filter(m -> m.getParameters().length == 0)
+//                            .filter(m -> Modifier.isStatic(m.getModifiers()))
+//                            .findAny();
+//
+//            if (optSystemInstallMethod.isPresent()) {
+//                final Method systemInstallMethod = optSystemInstallMethod.orElseThrow(() -> new NoSuchElementException("No systemInstall method present"));
+//                systemInstallMethod.invoke(null);
+//            }
+
+            // check for JAnsi 2
+            String methodNameJansi2 = target == ConsoleTarget.SystemOut ? JANSI2_OUT_METHOD_NAME
+                    : JANSI2_ERR_METHOD_NAME;
+            final Optional<Method> optOutMethod = Arrays.stream(classObj.getMethods())
+                    .filter(m -> m.getName().equals(methodNameJansi2))
+                    .filter(m -> m.getParameters().length == 0)
+                    .filter(m -> Modifier.isStatic(m.getModifiers()))
+                    .filter(m -> PrintStream.class.isAssignableFrom(m.getReturnType()))
+                    .findAny();
+            if (optOutMethod.isPresent()) {
+                final Method outMethod = optOutMethod.orElseThrow(() -> new NoSuchElementException("No out/err method present"));
+                return (PrintStream) outMethod.invoke(null);
+            }
+
+            // JAnsi 1
+            String methodName = target == ConsoleTarget.SystemOut ? WRAP_SYSTEM_OUT_METHOD_NAME
+                    : WRAP_SYSTEM_ERR_METHOD_NAME;
+            Method method = classObj.getMethod(methodName, ARGUMENT_TYPES);
+            return (OutputStream) method.invoke(null, new PrintStream(targetStream));
         } catch (Exception e) {
-            addWarn("Failed to create WindowsAnsiOutputStream. Falling back on the default stream.", e);
+            addWarn("Failed to create AnsiPrintStream. Falling back on the default stream.", e);
         }
         return targetStream;
     }
 
     /**
-     * @return
+     * @return whether to use JANSI or not.
      */
     public boolean isWithJansi() {
         return withJansi;
     }
 
     /**
-     * If true, this appender will output to a stream which
+     * If true, this appender will output to a stream provided by the JANSI library.
      *
-     * @param withJansi
+     * @param withJansi whether to use JANSI or not.
      * @since 1.0.5
      */
     public void setWithJansi(boolean withJansi) {
