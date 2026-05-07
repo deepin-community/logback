@@ -1,3 +1,11 @@
+logback (1:1.5.25-1deepin1) unstable; urgency=medium
+
+  * New upstream version 1.5.25
+  * Fixes CVE-2025-11226: Serialization vulnerability in SocketNode
+  * Fixes CVE-2026-1225: Socket denial of service vulnerability
+
+ -- deepin-ci-robot <packages@deepin.org>  Thu, 07 May 2026 17:10:57 +0800
+
 logback (1:1.2.3-6) unstable; urgency=medium
 
   * Team upload.
